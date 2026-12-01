@@ -19,6 +19,18 @@ export function formatClock(totalSeconds: number): string {
   return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`;
 }
 
+/** "90", "1:30", "1:02:03" → segundos. Vazio → null. Inválido → NaN. */
+export function parseClock(value: string): number | null {
+  const v = value.trim();
+  if (!v) return null;
+  if (/^\d+$/.test(v)) return Number(v);
+  const m = v.match(/^(?:(\d+):)?(\d{1,2}):(\d{2})$/);
+  if (!m) return Number.NaN;
+  const [h, min, sec] = [Number(m[1] ?? 0), Number(m[2]), Number(m[3])];
+  if (sec >= 60 || (m[1] !== undefined && min >= 60)) return Number.NaN;
+  return h * 3600 + min * 60 + sec;
+}
+
 export function formatRelative(date: string | Date | null | undefined, now = new Date()): string {
   if (!date) return "nunca";
   const diff = (new Date(date).getTime() - now.getTime()) / 1000;

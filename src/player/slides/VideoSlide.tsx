@@ -1,14 +1,16 @@
 import { useEffect, useRef } from "react";
 import type { SlideProps } from "./types";
 
-export function VideoSlide({ item, mediaUrl, onReady, onEnded, onError, plannedMs, preview }: SlideProps) {
+export function VideoSlide({ item, mediaUrl, onReady, onEnded, onError, onMeta, plannedMs, preview }: SlideProps) {
   const ref = useRef<HTMLVideoElement>(null);
   const readyRef = useRef(false);
-  const cb = useRef({ onReady, onEnded, onError });
-  cb.current = { onReady, onEnded, onError };
+  const cb = useRef({ onReady, onEnded, onError, onMeta });
+  cb.current = { onReady, onEnded, onError, onMeta };
+  const startAt = Math.max(0, item.startSeconds ?? 0);
   const wantsSound = !preview && item.data.muted === false;
-  // Vídeo menor que o tempo programado repete; com "até o fim" não repete.
-  const loop = !item.playFull && (item.media?.durationSeconds ?? 0) * 1000 < plannedMs;
+  // Vídeo menor que o tempo programado repete; com "até o fim" ou retomando
+  // de um ponto (continuar de onde parou) não repete.
+  const loop = !item.playFull && startAt === 0 && (item.media?.durationSeconds ?? 0) * 1000 < plannedMs;
 
   useEffect(() => {
     const video = ref.current;
@@ -17,6 +19,13 @@ export function VideoSlide({ item, mediaUrl, onReady, onEnded, onError, plannedM
       return;
     }
     video.muted = !wantsSound;
+    if (startAt > 0) {
+      const seek = () => {
+        if (Number.isFinite(video.duration) && startAt < video.duration) video.currentTime = startAt;
+      };
+      if (video.readyState >= 1) seek();
+      else video.addEventListener("loadedmetadata", seek, { once: true });
+    }
     const start = async () => {
       try {
         await video.play();
@@ -36,7 +45,7 @@ export function VideoSlide({ item, mediaUrl, onReady, onEnded, onError, plannedM
       video.removeAttribute("src");
       video.load();
     };
-  }, [mediaUrl, wantsSound]);
+  }, [mediaUrl, wantsSound, startAt]);
 
   return (
     <div className="absolute inset-0 bg-black">
@@ -52,6 +61,10 @@ export function VideoSlide({ item, mediaUrl, onReady, onEnded, onError, plannedM
             readyRef.current = true;
             cb.current.onReady();
           }
+        }}
+        onLoadedMetadata={(e) => {
+          const d = e.currentTarget.duration;
+          if (Number.isFinite(d) && d > 0) cb.current.onMeta?.({ durationSeconds: d });
         }}
         onEnded={() => cb.current.onEnded()}
         onError={() => cb.current.onError("video_load_failed")}

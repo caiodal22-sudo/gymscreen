@@ -18,6 +18,8 @@ img.save(f"{sys.argv[1]}/promo.jpg", quality=88)
 PY
 ffmpeg -loglevel error -y -f lavfi -i "testsrc2=size=1280x720:rate=30:duration=6" \
   -c:v libx264 -pix_fmt yuv420p -movflags +faststart "$WORK/media/_src/clip.mp4"
+ffmpeg -loglevel error -y -f lavfi -i "testsrc2=size=1280x720:rate=30:duration=15" \
+  -c:v libx264 -pix_fmt yuv420p -movflags +faststart "$WORK/media/_src/long.mp4"
 
 VITE_SUPABASE_URL=http://localhost:8787 VITE_SUPABASE_ANON_KEY=e2e npx vite build --outDir "$WORK/dist" --emptyOutDir
 VITE_SUPABASE_URL=https://demo.supabase.co VITE_SUPABASE_ANON_KEY=demo npx vite build --outDir "$WORK/dist-admin" --emptyOutDir

@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.2.0 — 01/12/2026 (roteiro automático)
+
+### Adicionado
+- Playlists em blocos com rodízio: a cada volta a TV mostra o próximo item de cada bloco (em ordem ou sorteado, sem repetir)
+- "Nova playlist" com roteiro pronto de 10 blocos (motivação, parceiros, outras unidades, desafio, comunicados, atletas, orientações)
+- Painel do bloco: nome, objetivo, fonte, tempo, rodízio e adição rápida por fonte (link do YouTube com segundo inicial, envio de fotos e vídeos, comunicado, propaganda com QR Code, biblioteca)
+- Vídeos que continuam de onde pararam na volta seguinte
+- QR Code no canto e crédito "@perfil" sobre imagem, vídeo e YouTube
+- Migration 0007, funções `create_playlist_with_blocks`, `create_block_content` e `reorder_block_contents`; ADR-006
+
+### Alterado
+- Itens de playlist existentes viram blocos com um conteúdo, sem perda de dados
+- Manifesto do player traz os conteúdos de cada bloco (mantém o campo antigo para TVs ainda não atualizadas)
+
 ## 0.1.1 — 01/12/2026 (homologação)
 
 ### Adicionado

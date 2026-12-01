@@ -47,7 +47,7 @@ export function useContents(gymId: string) {
       unwrap<(Content & { usage: { count: number }[] })[]>(
         await supabase
           .from("contents")
-          .select("*, media:media_assets(*), usage:playlist_items(count)")
+          .select("*, media:media_assets(*), usage:playlist_item_contents(count)")
           .eq("gym_id", gymId)
           .order("created_at", { ascending: false }),
       ),
@@ -68,10 +68,22 @@ export function useMedia(gymId: string) {
   });
 }
 
-export const PLAYLIST_ITEMS_SELECT =
-  "id, gym_id, playlist_id, content_id, position, duration_seconds, is_enabled, created_at, content:contents(*, media:media_assets(*))";
+export const BLOCK_CONTENTS_SELECT =
+  "id, gym_id, item_id, content_id, position, is_enabled, created_at, content:contents(*, media:media_assets(*))";
+
+/** Blocos do roteiro com seus conteúdos. */
+export const PLAYLIST_ITEMS_SELECT = `id, gym_id, playlist_id, position, duration_seconds, is_enabled, created_at, title, purpose, source, source_handle, rotation, resume, contents:playlist_item_contents(${BLOCK_CONTENTS_SELECT})`;
 
 export type PlaylistWithItems = Playlist & { items: PlaylistItem[] };
+
+/** Ordem estável: blocos pela posição e conteúdos de cada bloco pela posição. */
+export function sortBlocks(items: PlaylistItem[]): PlaylistItem[] {
+  items.sort((a, b) => a.position - b.position || a.created_at.localeCompare(b.created_at));
+  for (const block of items) {
+    block.contents = [...(block.contents ?? [])].sort((a, b) => a.position - b.position || a.created_at.localeCompare(b.created_at));
+  }
+  return items;
+}
 
 export function usePlaylists(gymId: string) {
   return useQuery({
@@ -84,7 +96,7 @@ export function usePlaylists(gymId: string) {
           .eq("gym_id", gymId)
           .order("created_at"),
       );
-      for (const p of rows) p.items.sort((a, b) => a.position - b.position || a.created_at.localeCompare(b.created_at));
+      for (const p of rows) sortBlocks(p.items);
       return rows;
     },
   });
@@ -97,7 +109,7 @@ export function usePlaylist(id: string) {
       const row = unwrap<PlaylistWithItems | null>(
         await supabase.from("playlists").select(`*, items:playlist_items(${PLAYLIST_ITEMS_SELECT})`).eq("id", id).maybeSingle(),
       );
-      row?.items.sort((a, b) => a.position - b.position || a.created_at.localeCompare(b.created_at));
+      if (row) sortBlocks(row.items);
       return row;
     },
   });

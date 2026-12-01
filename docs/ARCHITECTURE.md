@@ -93,7 +93,9 @@ Comandos remotos (`identify`, `reload`) seguem o mesmo caminho no tópico `scree
 
 - O manifesto traz a TV, a identidade da academia, **todas as regras que podem valer para a TV** e as playlists referenciadas.
 - A cada 15 s a TV resolve qual playlist vale agora (`src/domain/schedule.ts`): maior prioridade vence; empate, a regra específica da TV vence a regra de todas as TVs; depois a mais recente; sem regra, a playlist padrão da TV. Janelas que atravessam a meia-noite são suportadas.
-- O sequenciador (`src/player/Sequencer.tsx`) monta o próximo slide invisível por baixo e só faz a transição quando ele avisa que está pronto. Nunca há tela preta entre itens.
+- A playlist é um roteiro de blocos. O sequenciador (`src/player/Sequencer.tsx`) percorre os blocos em ordem e, em cada um, escolhe o conteúdo da vez (`src/domain/rotation.ts`): o seguinte ao último exibido, ou sorteado sem repetir. A vez de cada bloco e o ponto em que cada vídeo parou ("continuar de onde parou") ficam no `localStorage` da TV (ADR-006).
+- O sequenciador monta o próximo slide invisível por baixo e só faz a transição quando ele avisa que está pronto. Nunca há tela preta entre itens.
+- QR Code e crédito "@perfil" opcionais aparecem sobre imagem, vídeo e YouTube, nos cantos de cima (os de baixo são do logo e do relógio).
 - Itens que falham (arquivo indisponível, YouTube bloqueado, tempo esgotado) são pulados. Se todos falharem, a TV mostra marca e relógio e tenta de novo em 15 s.
 - O painel usa o mesmo sequenciador e os mesmos slides para a prévia, então o que se vê no painel é o que a TV mostra.
 

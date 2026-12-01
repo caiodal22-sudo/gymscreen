@@ -59,3 +59,35 @@ export function totalDuration(items: TimedItem[]): number {
     .filter((i) => i.is_enabled !== false && i.content)
     .reduce((sum, i) => sum + effectiveDuration(i), 0);
 }
+
+/** Bloco do roteiro, no formato que o painel recebe do banco. */
+export interface TimedBlock {
+  duration_seconds: number | null;
+  is_enabled?: boolean;
+  contents?: { is_enabled?: boolean; content?: TimedContent | null }[];
+}
+
+/** Conteúdos do bloco que podem ir ao ar agora, na ordem do bloco. */
+export function liveBlockContents<C extends TimedContent>(
+  block: { contents?: { is_enabled?: boolean; content?: C | null }[] },
+  now: Date = new Date(),
+): C[] {
+  return (block.contents ?? [])
+    .filter((l) => l.is_enabled !== false && l.content && isContentLive(l.content, now))
+    .map((l) => l.content as C);
+}
+
+/**
+ * O bloco visto como um item com tempo: usa o primeiro conteúdo no ar como
+ * referência (todos os conteúdos de um bloco dividem o mesmo tempo, exceto
+ * vídeos "até o fim"). Bloco sem conteúdo no ar fica sem conteúdo.
+ */
+export function blockAsTimed<C extends TimedContent>(block: TimedBlock & { contents?: { is_enabled?: boolean; content?: C | null }[] }, now: Date = new Date()): TimedItem & { content: C | null } {
+  const lead = liveBlockContents(block, now)[0] ?? null;
+  return { duration_seconds: block.duration_seconds, is_enabled: block.is_enabled, content: lead };
+}
+
+/** Duração de uma volta do roteiro (blocos ligados e com conteúdo no ar). */
+export function roteiroDuration(blocks: TimedBlock[], now: Date = new Date()): number {
+  return totalDuration(blocks.map((b) => blockAsTimed(b, now)));
+}

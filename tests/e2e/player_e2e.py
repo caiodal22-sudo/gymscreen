@@ -10,11 +10,14 @@ Roteiro:
   4. Edição de conteúdo chega à TV (versão do manifesto)
   5. Comando "identificar" chega pelo heartbeat
   6. Exibições são registradas no banco
+  6b. Roteiro em blocos: rodízio (um item por volta, em ordem) e vídeo que
+      continua de onde parou, com QR Code e crédito na tela
   7. Sem internet: TV continua tocando; após recarregar offline, abre do cache
 
 Uso: python3 tests/e2e/player_e2e.py <seed.json> <pasta-de-saída>
 """
 import json
+import re
 import subprocess
 import sys
 import time
@@ -148,6 +151,46 @@ with sync_playwright() as p:
     check("exibições gravadas em play_logs", bool(plays), by_type)
     yt = sql(f"select count(*) from public.play_logs where screen_id = '{screen_id}' and content_type = 'youtube'")
     check("YouTube indisponível é pulado sem travar", yt == "0", "sem acesso ao youtube.com no ambiente de teste")
+
+    # 6b. Roteiro em blocos
+    rotation_seen, resume_starts = [], []
+    last_rot, in_resume, overlay_ok = None, False, False
+
+    def advanced(starts):
+        return any(b >= 2.5 and abs(b - (a + 4)) <= 1.6 for a, b in zip(starts, starts[1:]))
+
+    end = time.time() + 170
+    while time.time() < end and not (len(rotation_seen) >= 3 and advanced(resume_starts) and overlay_ok):
+        state = page.evaluate(
+            """() => {
+              const shown = [...document.querySelectorAll('[aria-hidden="false"]')];
+              const text = shown.map((e) => e.innerText).join(' ');
+              const long = shown.flatMap((e) => [...e.querySelectorAll('video')]).find((v) => v.duration > 12);
+              return { text, t: long ? long.currentTime : null };
+            }"""
+        )
+        m = re.search(r"Rodízio ([ABC])", state["text"])
+        letter = m.group(1) if m else None
+        if letter and letter != last_rot:
+            rotation_seen.append(letter)
+        last_rot = letter
+        if state["t"] is not None:
+            if not in_resume:
+                resume_starts.append(round(state["t"], 1))
+                in_resume = True
+                page.screenshot(path=str(out / f"02b-trecho-{len(resume_starts)}.png"))
+            if "@muscleworldct" in state["text"] and "Cupom do parceiro" in state["text"]:
+                overlay_ok = True
+        else:
+            in_resume = False
+        time.sleep(0.4)
+
+    cyclic = all((ord(b) - ord(a)) % 3 == 1 for a, b in zip(rotation_seen, rotation_seen[1:]))
+    check("bloco com rodízio mostra um item diferente por volta, em ordem", len(rotation_seen) >= 3 and cyclic, " → ".join(rotation_seen))
+    check("vídeo do bloco continua de onde parou na volta seguinte", advanced(resume_starts), f"inícios: {resume_starts} s")
+    check("QR Code e crédito @perfil aparecem sobre o vídeo", overlay_ok)
+    stored = json.loads(page.evaluate("() => localStorage.getItem('gymscreen.rotation') || '{}'"))
+    check("vez do rodízio fica guardada no aparelho", seed["resumeContent"] in stored.get("offsets", {}) or any(v in seed["rotationIds"] for v in stored.get("blocks", {}).values()), json.dumps(stored)[:160])
 
     # 7. Offline
     cached = page.evaluate("async () => (await (await caches.open('gymscreen-media-v1')).keys()).length")

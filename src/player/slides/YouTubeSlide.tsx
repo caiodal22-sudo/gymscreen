@@ -7,10 +7,10 @@ import type { SlideProps } from "./types";
  * termos do YouTube. Erros 2/5/100/101/150 (vídeo removido, privado ou com
  * incorporação bloqueada) fazem a TV pular para o próximo item.
  */
-export function YouTubeSlide({ item, onReady, onEnded, onError, preview }: SlideProps) {
+export function YouTubeSlide({ item, onReady, onEnded, onError, onMeta, preview }: SlideProps) {
   const hostRef = useRef<HTMLDivElement>(null);
-  const cb = useRef({ onReady, onEnded, onError });
-  cb.current = { onReady, onEnded, onError };
+  const cb = useRef({ onReady, onEnded, onError, onMeta });
+  cb.current = { onReady, onEnded, onError, onMeta };
 
   useEffect(() => {
     let player: any = null; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -18,7 +18,8 @@ export function YouTubeSlide({ item, onReady, onEnded, onError, preview }: Slide
     let started = false;
     let nudge: number | undefined;
     const videoId = String(item.data.video_id ?? "");
-    const startSeconds = Number(item.data.start_seconds ?? 0) || 0;
+    // Início desta exibição: o do link, mais o avanço de "continuar de onde parou".
+    const startSeconds = Math.floor(item.startSeconds ?? (Number(item.data.start_seconds ?? 0) || 0));
     const muted = preview || item.data.muted !== false;
 
     loadYouTubeApi()
@@ -60,6 +61,8 @@ export function YouTubeSlide({ item, onReady, onEnded, onError, preview }: Slide
             onStateChange: (e: any) => {
               if (e.data === YT.PlayerState.PLAYING && !started) {
                 started = true;
+                const duration = Number(e.target.getDuration?.() ?? 0);
+                if (duration > 0) cb.current.onMeta?.({ durationSeconds: duration });
                 cb.current.onReady();
               }
               if (e.data === YT.PlayerState.ENDED) cb.current.onEnded();

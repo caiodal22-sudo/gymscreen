@@ -1,19 +1,26 @@
+import { liveBlockContents } from "@/domain/playlist";
 import type { Content, Gym, PlaylistItem } from "@/domain/types";
 import { mediaPublicUrl } from "@/lib/media-url";
-import type { Brand, PlayableItem } from "@/player/types";
+import { handleCredit } from "@/player/runtime/manifest";
+import type { Brand, PlayableBlock, PlayableItem } from "@/player/types";
+
+type BlockRef = Pick<PlaylistItem, "id" | "duration_seconds" | "playlist_id"> & Partial<Pick<PlaylistItem, "source" | "source_handle">>;
 
 /** Converte um conteúdo do painel no formato que o player toca (para prévias). */
-export function contentToPlayable(content: Content, item?: Pick<PlaylistItem, "id" | "duration_seconds" | "playlist_id">): PlayableItem {
+export function contentToPlayable(content: Content, block?: BlockRef): PlayableItem {
   const usesBackground = content.type === "announcement" || content.type === "promotion";
   const media = content.media ?? null;
+  const data = content.data ?? {};
+  const blockKey = block?.id ?? content.id;
   return {
-    key: item?.id ?? content.id,
+    key: `${blockKey}:${content.id}`,
+    blockKey,
     contentId: content.id,
-    playlistId: item?.playlist_id ?? null,
+    playlistId: block?.playlist_id ?? null,
     type: content.type,
     title: content.title,
-    data: content.data ?? {},
-    durationSeconds: item?.duration_seconds ?? content.duration_seconds,
+    data,
+    durationSeconds: block?.duration_seconds ?? content.duration_seconds,
     playFull: content.play_full,
     startsAt: content.starts_at,
     endsAt: content.ends_at,
@@ -28,6 +35,20 @@ export function contentToPlayable(content: Content, item?: Pick<PlaylistItem, "i
           }
         : null,
     backgroundUrl: usesBackground && media?.kind === "image" ? mediaPublicUrl(media.storage_path) : null,
+    credit:
+      (typeof data.credit === "string" && data.credit.trim()) || (block?.source === "instagram" ? handleCredit(block.source_handle) : null),
+  };
+}
+
+/** Bloco do painel no formato do sequenciador (prévia do roteiro). */
+export function blockToPlayable(block: PlaylistItem, now = new Date()): PlayableBlock {
+  return {
+    key: block.id,
+    playlistId: block.playlist_id,
+    title: block.title,
+    rotation: block.rotation,
+    resume: block.resume,
+    choices: liveBlockContents(block, now).map((c) => contentToPlayable(c as Content, block)),
   };
 }
 

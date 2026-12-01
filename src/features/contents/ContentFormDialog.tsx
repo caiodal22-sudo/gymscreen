@@ -10,10 +10,11 @@ import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import { normalizeHandle } from "@/domain/blocks";
 import { CONTENT_TYPE_ORDER, CONTENT_TYPES } from "@/domain/content-types";
-import type { Content, ContentType, MediaAsset } from "@/domain/types";
+import type { BlockSource, Content, ContentType, MediaAsset } from "@/domain/types";
 import { errorMessage } from "@/lib/errors";
-import { formatClock, fromLocalInput, toLocalInput } from "@/lib/format";
+import { formatClock, fromLocalInput, parseClock, toLocalInput } from "@/lib/format";
 import { supabase } from "@/lib/supabase";
 import { parseYoutube, youtubeThumbnail, youtubeWatchUrl } from "@/lib/youtube";
 import { useCurrentGym } from "../gym/GymProvider";
@@ -33,6 +34,7 @@ interface FormState {
   endsAt: string;
   media: MediaAsset | null;
   youtubeUrl: string;
+  youtubeStart: string;
   muted: boolean;
   headline: string;
   body: string;
@@ -42,20 +44,38 @@ interface FormState {
   author: string;
   url: string;
   caption: string;
+  qrUrl: string;
+  qrLabel: string;
+  credit: string;
 }
 
-function initialState(type: ContentType, content?: Content | null): FormState {
+/** Bloco do roteiro onde o conteúdo novo vai entrar. */
+export interface TargetBlock {
+  id: string;
+  title: string | null;
+  source: BlockSource;
+  sourceHandle: string | null;
+  durationSeconds: number | null;
+}
+
+const QR_TYPES: ContentType[] = ["image", "video", "youtube", "announcement", "promotion"];
+const CREDIT_TYPES: ContentType[] = ["image", "video", "youtube"];
+
+function initialState(type: ContentType, content?: Content | null, block?: TargetBlock | null): FormState {
   const d = content?.data ?? {};
+  const blockCredit = block?.source === "instagram" && CREDIT_TYPES.includes(type) ? (block.sourceHandle ?? "") : "";
   return {
     type,
     title: content?.title ?? "",
-    duration: String(content?.duration_seconds ?? CONTENT_TYPES[type].defaultDuration),
-    playFull: content?.play_full ?? (type === "video"),
+    duration: String(content?.duration_seconds ?? block?.durationSeconds ?? CONTENT_TYPES[type].defaultDuration),
+    // Num bloco do roteiro o tempo do bloco manda; fora dele, vídeo toca até o fim.
+    playFull: content?.play_full ?? (type === "video" && !block),
     isActive: content?.is_active ?? true,
     startsAt: toLocalInput(content?.starts_at),
     endsAt: toLocalInput(content?.ends_at),
     media: content?.media ?? null,
-    youtubeUrl: d.video_id ? youtubeWatchUrl(String(d.video_id)) + (d.start_seconds ? `&t=${d.start_seconds}` : "") : "",
+    youtubeUrl: d.video_id ? youtubeWatchUrl(String(d.video_id)) : "",
+    youtubeStart: d.start_seconds ? formatClock(Number(d.start_seconds)) : "",
     muted: d.muted !== false,
     headline: String(d.headline ?? ""),
     body: String(d.body ?? ""),
@@ -65,6 +85,9 @@ function initialState(type: ContentType, content?: Content | null): FormState {
     author: String(d.author ?? ""),
     url: String(d.url ?? ""),
     caption: String(d.caption ?? ""),
+    qrUrl: String(d.qr_url ?? ""),
+    qrLabel: String(d.qr_label ?? ""),
+    credit: String(d.credit ?? blockCredit),
   };
 }
 
@@ -78,8 +101,11 @@ function buildPayload(f: FormState): { payload: Record<string, unknown>; errors:
   switch (f.type) {
     case "youtube": {
       const parsed = parseYoutube(f.youtubeUrl);
+      const start = parseClock(f.youtubeStart);
       if (!parsed) errors.youtubeUrl = "Cole o link de um vídeo do YouTube (youtube.com/watch… ou youtu.be/…).";
-      else data = { video_id: parsed.videoId, ...(parsed.startSeconds ? { start_seconds: parsed.startSeconds } : {}), muted: f.muted };
+      if (start !== null && (Number.isNaN(start) || start > 86400)) errors.youtubeStart = "Use minutos e segundos, como 1:30.";
+      const startSeconds = start !== null && !Number.isNaN(start) ? start : parsed?.startSeconds;
+      if (parsed) data = { video_id: parsed.videoId, ...(startSeconds ? { start_seconds: startSeconds } : {}), muted: f.muted };
       break;
     }
     case "image":
@@ -108,6 +134,16 @@ function buildPayload(f: FormState): { payload: Record<string, unknown>; errors:
       data = { url: f.url.trim(), headline: f.headline.trim() || undefined, caption: f.caption.trim() || undefined };
       if (!title) title = f.headline.trim() || f.url.trim().replace(/^https?:\/\//, "").slice(0, 60);
       break;
+  }
+
+  if (QR_TYPES.includes(f.type) && f.qrUrl.trim()) {
+    if (!/^https?:\/\/\S+$/i.test(f.qrUrl.trim())) errors.qrUrl = "Informe um link completo, começando com https://";
+    data = { ...data, qr_url: f.qrUrl.trim(), qr_label: f.qrLabel.trim() || undefined };
+  }
+  if (CREDIT_TYPES.includes(f.type) && f.credit.trim()) {
+    const credit = f.credit.trim().startsWith("@") || !/\s/.test(f.credit.trim()) ? (normalizeHandle(f.credit) ?? f.credit.trim()) : f.credit.trim();
+    if (credit.length > 60) errors.credit = "Use até 60 caracteres.";
+    data = { ...data, credit };
   }
 
   if (!title) errors.title = "Dê um nome para encontrar este conteúdo depois.";
@@ -141,42 +177,68 @@ export function ContentFormDialog({
   onOpenChange,
   content,
   initialType,
+  block,
+  allowedTypes,
+  onSaved,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** Editar um conteúdo existente; null para criar. */
   content: Content | null;
   initialType?: ContentType | null;
+  /** Ao criar: o conteúdo já entra neste bloco do roteiro. */
+  block?: TargetBlock | null;
+  /** Tipos oferecidos primeiro na escolha do tipo. */
+  allowedTypes?: ContentType[];
+  onSaved?: (contentId: string) => void;
 }) {
   const gym = useCurrentGym();
   const queryClient = useQueryClient();
   const [form, setForm] = useState<FormState | null>(null);
   const [errors, setErrors] = useState<Errors>({});
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [allTypes, setAllTypes] = useState(false);
 
   useEffect(() => {
     if (!open) return;
     setErrors({});
+    setAllTypes(false);
     if (content) setForm(initialState(content.type, content));
-    else setForm(initialType ? initialState(initialType) : null);
-  }, [open, content, initialType]);
+    else setForm(initialType ? initialState(initialType, null, block) : null);
+    // block muda de referência a cada render do pai; o id basta.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, content, initialType, block?.id]);
 
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm((f) => (f ? { ...f, [key]: value } : f));
 
   const save = useMutation({
-    mutationFn: async (payload: Record<string, unknown>) => {
+    mutationFn: async (payload: Record<string, unknown>): Promise<string> => {
       if (content) {
         const { error } = await supabase.from("contents").update(payload).eq("id", content.id);
         if (error) throw error;
-      } else {
-        const { error } = await supabase.from("contents").insert({ ...payload, gym_id: gym.id });
-        if (error) throw error;
+        return content.id;
       }
+      if (block) {
+        const { data, error } = await supabase.rpc("create_block_content", { p_item_id: block.id, p_content: payload });
+        if (error) throw error;
+        return data as string;
+      }
+      const { data, error } = await supabase.from("contents").insert({ ...payload, gym_id: gym.id }).select("id").single();
+      if (error) throw error;
+      return (data as { id: string }).id;
     },
-    onSuccess: () => {
-      toast.success(content ? "Conteúdo salvo. As TVs atualizam em segundos." : "Conteúdo criado. Adicione-o a uma playlist para ir ao ar.");
+    onSuccess: (id) => {
+      toast.success(
+        content
+          ? "Conteúdo salvo. As TVs atualizam em segundos."
+          : block
+            ? `Adicionado ao bloco${block.title ? ` “${block.title}”` : ""}. As TVs atualizam em segundos.`
+            : "Conteúdo criado. Adicione-o a uma playlist para ir ao ar.",
+      );
       void queryClient.invalidateQueries({ queryKey: keys.contents(gym.id) });
       void queryClient.invalidateQueries({ queryKey: keys.playlists(gym.id) });
+      void queryClient.invalidateQueries({ queryKey: ["playlist"] });
+      onSaved?.(id);
       onOpenChange(false);
     },
   });
@@ -206,19 +268,20 @@ export function ContentFormDialog({
 
   // Passo 1: escolher o tipo
   if (open && !form) {
+    const offered = allowedTypes?.length && !allTypes ? CONTENT_TYPE_ORDER.filter((t) => allowedTypes.includes(t)) : CONTENT_TYPE_ORDER;
     return (
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent className="max-w-2xl">
           <DialogHeader>
-            <DialogTitle>Novo conteúdo</DialogTitle>
+            <DialogTitle>{block ? `Adicionar ao bloco${block.title ? ` “${block.title}”` : ""}` : "Novo conteúdo"}</DialogTitle>
             <DialogDescription>O que você quer mostrar nas TVs?</DialogDescription>
           </DialogHeader>
           <ul className="grid gap-2 sm:grid-cols-2">
-            {CONTENT_TYPE_ORDER.map((type) => (
+            {offered.map((type) => (
               <li key={type}>
                 <button
                   type="button"
-                  onClick={() => setForm(initialState(type))}
+                  onClick={() => setForm(initialState(type, null, block))}
                   className="flex w-full items-start gap-3 rounded-lg border border-border p-3.5 text-left transition-colors hover:border-foreground/60 hover:bg-raised cursor-pointer focus-visible:outline-2 focus-visible:outline-ring"
                 >
                   <ContentTypeIcon type={type} />
@@ -230,6 +293,11 @@ export function ContentFormDialog({
               </li>
             ))}
           </ul>
+          {offered.length < CONTENT_TYPE_ORDER.length && (
+            <Button variant="ghost" size="sm" className="justify-self-start" onClick={() => setAllTypes(true)}>
+              Ver todos os tipos
+            </Button>
+          )}
         </DialogContent>
       </Dialog>
     );
@@ -248,7 +316,7 @@ export function ContentFormDialog({
         <DialogHeader className="border-b border-border px-5 py-4 sm:px-6">
           <DialogTitle className="flex items-center gap-2.5">
             <ContentTypeIcon type={form.type} className="size-6" />
-            {content ? `Editar ${meta.label.toLowerCase()}` : `Novo conteúdo: ${meta.label.toLowerCase()}`}
+            {content ? `Editar ${meta.label.toLowerCase()}` : block ? `Novo no bloco: ${meta.label.toLowerCase()}` : `Novo conteúdo: ${meta.label.toLowerCase()}`}
           </DialogTitle>
           <DialogDescription className="sr-only">{meta.description}</DialogDescription>
         </DialogHeader>
@@ -266,17 +334,29 @@ export function ContentFormDialog({
             {save.error && <ErrorState error={errorMessage(save.error)} />}
 
             {form.type === "youtube" && (
-              <Field label="Link do vídeo" htmlFor="yt" error={errors.youtubeUrl} hint="O vídeo precisa permitir incorporação. Vídeos privados não tocam.">
-                <Input id="yt" placeholder="https://www.youtube.com/watch?v=…" value={form.youtubeUrl} onChange={(e) => set("youtubeUrl", e.target.value)} autoFocus />
-              </Field>
+              <>
+                <Field label="Link do vídeo" htmlFor="yt" error={errors.youtubeUrl} hint="O vídeo precisa permitir incorporação. Vídeos privados não tocam.">
+                  <Input
+                    id="yt"
+                    placeholder="https://www.youtube.com/watch?v=…"
+                    value={form.youtubeUrl}
+                    onChange={(e) => {
+                      const value = e.target.value;
+                      const parsed = parseYoutube(value);
+                      setForm((f) => (f ? { ...f, youtubeUrl: value, youtubeStart: parsed?.startSeconds ? formatClock(parsed.startSeconds) : f.youtubeStart } : f));
+                    }}
+                    autoFocus
+                  />
+                </Field>
+                <Field label="Começar em (opcional)" htmlFor="yt-start" error={errors.youtubeStart} hint="Minutos e segundos, como 1:30. Vazio: do início.">
+                  <Input id="yt-start" inputMode="numeric" placeholder="0:00" value={form.youtubeStart} onChange={(e) => set("youtubeStart", e.target.value)} className="w-32" />
+                </Field>
+              </>
             )}
             {parsedYoutube && (
               <div className="flex items-center gap-3 rounded-lg border border-border p-2">
                 <img src={youtubeThumbnail(parsedYoutube.videoId)} alt="" className="h-14 rounded aspect-video object-cover" />
-                <span className="text-[12.5px] text-muted-foreground">
-                  Vídeo {parsedYoutube.videoId}
-                  {parsedYoutube.startSeconds ? `, começando em ${formatClock(parsedYoutube.startSeconds)}` : ""}
-                </span>
+                <span className="text-[12.5px] text-muted-foreground">Vídeo {parsedYoutube.videoId}</span>
               </div>
             )}
 
@@ -356,6 +436,26 @@ export function ContentFormDialog({
               </>
             )}
 
+            {CREDIT_TYPES.includes(form.type) && (
+              <Field label="Crédito na tela (opcional)" htmlFor="credit" error={errors.credit} hint="Aparece no canto de cima, como “@muscleworldct”.">
+                <Input id="credit" value={form.credit} onChange={(e) => set("credit", e.target.value)} maxLength={60} placeholder="@perfil" />
+              </Field>
+            )}
+
+            {QR_TYPES.includes(form.type) && (
+              <fieldset className="grid gap-3 rounded-lg border border-border p-3.5">
+                <legend className="px-1 text-[13px] font-medium">QR Code no canto (opcional)</legend>
+                <Field label="Link" htmlFor="qr-url" error={errors.qrUrl} hint="Para o aluno abrir no celular: site, WhatsApp ou cupom do parceiro.">
+                  <Input id="qr-url" type="url" value={form.qrUrl} onChange={(e) => set("qrUrl", e.target.value)} placeholder="https://" />
+                </Field>
+                {form.qrUrl.trim() && (
+                  <Field label="Texto embaixo do QR" htmlFor="qr-label">
+                    <Input id="qr-label" value={form.qrLabel} onChange={(e) => set("qrLabel", e.target.value)} maxLength={60} placeholder="Aponte a câmera" />
+                  </Field>
+                )}
+              </fieldset>
+            )}
+
             <Field label="Nome no painel" htmlFor="title" error={errors.title} hint={form.type === "youtube" || isMediaType ? undefined : "Se ficar vazio, usamos o título."}>
               <Input id="title" value={form.title} onChange={(e) => set("title", e.target.value)} maxLength={160} />
             </Field>
@@ -413,7 +513,7 @@ export function ContentFormDialog({
             Cancelar
           </Button>
           <Button type="submit" form="content-form" loading={save.isPending}>
-            {content ? "Salvar conteúdo" : "Criar conteúdo"}
+            {content ? "Salvar conteúdo" : block ? "Adicionar ao bloco" : "Criar conteúdo"}
           </Button>
         </DialogFooter>
 

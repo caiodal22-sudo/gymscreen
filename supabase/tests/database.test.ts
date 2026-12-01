@@ -184,8 +184,13 @@ describe("conteúdo e isolamento entre academias", () => {
   it("não é possível colocar conteúdo de outra academia numa playlist", async () => {
     // O dono da B conhece o UUID de um conteúdo da A e tenta usá-lo na própria playlist.
     const pb = await db.as<{ id: string }>(outsider, "select id from public.playlists where gym_id = $1", [gymB]);
+    const block = await db.as<{ id: string }>(
+      outsider,
+      "insert into public.playlist_items (gym_id, playlist_id) values ($1, $2) returning id",
+      [gymB, pb[0].id],
+    );
     await expect(
-      db.as(outsider, "insert into public.playlist_items (gym_id, playlist_id, content_id) values ($1, $2, $3)", [gymB, pb[0].id, contentA]),
+      db.as(outsider, "insert into public.playlist_item_contents (gym_id, item_id, content_id) values ($1, $2, $3)", [gymB, block[0].id, contentA]),
     ).rejects.toThrow(/foreign key/);
   });
 
@@ -234,12 +239,14 @@ describe("playlists e programação", () => {
       [gymA],
     );
 
+    // Playlist comum: um bloco por conteúdo.
     for (const [i, id] of [contentA, yt[0].id, promo[0].id, expired[0].id].entries()) {
       const r = await db.as<{ id: string }>(
         editor,
-        "insert into public.playlist_items (gym_id, playlist_id, content_id, position) values ($1, $2, $3, $4) returning id",
-        [gymA, playlistA, id, i],
+        "insert into public.playlist_items (gym_id, playlist_id, position) values ($1, $2, $3) returning id",
+        [gymA, playlistA, i],
       );
+      await db.as(editor, "insert into public.playlist_item_contents (gym_id, item_id, content_id) values ($1, $2, $3)", [gymA, r[0].id, id]);
       items.push(r[0].id);
     }
 
@@ -266,6 +273,128 @@ describe("playlists e programação", () => {
     await expect(
       db.as(owner, "insert into public.schedules (gym_id, playlist_id, days_of_week) values ($1, $2, '{7}')", [gymA, playlistA]),
     ).rejects.toThrow(/schedules_days_of_week_check/);
+  });
+});
+
+describe("roteiro em blocos", () => {
+  let roteiro: string;
+  let blocks: { id: string; title: string; source: string }[] = [];
+
+  it("cria um roteiro com blocos numa só chamada", async () => {
+    roteiro = await rpc<string>(editor, "create_playlist_with_blocks", {
+      p_gym_id: gymA,
+      p_name: "Roteiro automático",
+      p_blocks: JSON.stringify([
+        { title: "Vídeo motivacional", purpose: "Motivação", source: "youtube", duration_seconds: 10, resume: true },
+        { title: "Propaganda parceiro", source: "ad", duration_seconds: 10 },
+        { title: "Outras unidades", source: "instagram", source_handle: "@muscleworldct", duration_seconds: 10, rotation: "shuffle" },
+      ]),
+    });
+    blocks = await db.as(editor, "select id, title, source from public.playlist_items where playlist_id = $1 order by position", [roteiro]);
+    expect(blocks.map((b) => b.title)).toEqual(["Vídeo motivacional", "Propaganda parceiro", "Outras unidades"]);
+    const third = await db.sql("select source_handle, rotation, resume, duration_seconds from public.playlist_items where id = $1", [blocks[2].id]);
+    expect(third[0]).toMatchObject({ source_handle: "@muscleworldct", rotation: "shuffle", resume: false, duration_seconds: 10 });
+
+    await expect(
+      rpc(editor, "create_playlist_with_blocks", { p_gym_id: gymA, p_name: "Ruim", p_blocks: JSON.stringify([{ source: "tiktok" }]) }),
+    ).rejects.toThrow(/playlist_items_source_check/);
+    // A falha não deixa playlist pela metade.
+    const leftovers = await db.sql("select id from public.playlists where name = 'Ruim'");
+    expect(leftovers).toHaveLength(0);
+    await expect(
+      rpc(outsider, "create_playlist_with_blocks", { p_gym_id: gymA, p_name: "Invasão", p_blocks: "[]" }),
+    ).rejects.toThrow(/row-level security/);
+  });
+
+  it("adição rápida cria o conteúdo já dentro do bloco, com a duração do bloco", async () => {
+    const ids: string[] = [];
+    for (const video_id of ["aaaaaaaaaaa", "bbbbbbbbbbb", "ccccccccccc"]) {
+      ids.push(
+        await rpc<string>(editor, "create_block_content", {
+          p_item_id: blocks[0].id,
+          p_content: JSON.stringify({ type: "youtube", title: `Motivação ${video_id[0]}`, data: { video_id, start_seconds: 30, credit: "@jaycutler" } }),
+        }),
+      );
+    }
+    const rows = await db.as<Json>(
+      editor,
+      `select c.title, c.duration_seconds, c.data, pic.position
+       from public.playlist_item_contents pic join public.contents c on c.id = pic.content_id
+       where pic.item_id = $1 order by pic.position`,
+      [blocks[0].id],
+    );
+    expect(rows.map((r) => [r.title, r.position, r.duration_seconds])).toEqual([
+      ["Motivação a", 0, 10],
+      ["Motivação b", 1, 10],
+      ["Motivação c", 2, 10],
+    ]);
+    expect(rows[0].data).toMatchObject({ start_seconds: 30, credit: "@jaycutler" });
+
+    // Validação do conteúdo continua valendo e nada fica pela metade.
+    const before = await db.sql("select count(*)::int as n from public.contents where gym_id = $1", [gymA]);
+    await expect(
+      rpc(editor, "create_block_content", { p_item_id: blocks[0].id, p_content: JSON.stringify({ type: "youtube", title: "x", data: { video_id: "curto" } }) }),
+    ).rejects.toThrow(/contents_check/);
+    const after = await db.sql("select count(*)::int as n from public.contents where gym_id = $1", [gymA]);
+    expect(after[0].n).toBe(before[0].n);
+
+    // Outra academia não enxerga o bloco.
+    await expect(
+      rpc(outsider, "create_block_content", { p_item_id: blocks[0].id, p_content: JSON.stringify({ type: "quote", title: "x", data: { text: "x" } }) }),
+    ).rejects.toThrow(/block_not_found/);
+
+    const links = await db.as<{ id: string }>(editor, "select id from public.playlist_item_contents where item_id = $1 order by position", [blocks[0].id]);
+    const reversed = links.map((l) => l.id).reverse();
+    await rpc(editor, "reorder_block_contents", { p_item_id: blocks[0].id, p_link_ids: reversed });
+    const reordered = await db.as<{ id: string }>(editor, "select id from public.playlist_item_contents where item_id = $1 order by position", [blocks[0].id]);
+    expect(reordered.map((r) => r.id)).toEqual(reversed);
+    await expect(rpc(editor, "reorder_block_contents", { p_item_id: blocks[0].id, p_link_ids: reversed.slice(1) })).rejects.toThrow(/reorder_mismatch/);
+  });
+
+  it("valida QR Code e crédito nos conteúdos", async () => {
+    const ok = await rpc<string>(editor, "create_block_content", {
+      p_item_id: blocks[1].id,
+      p_content: JSON.stringify({ type: "promotion", title: "Parceiro", data: { headline: "Instituto", qr_url: "https://exemplo.com.br/oferta", qr_label: "Aponte a câmera" } }),
+    });
+    expect(ok).toMatch(/^[0-9a-f-]{36}$/);
+    await expect(
+      rpc(editor, "create_block_content", {
+        p_item_id: blocks[1].id,
+        p_content: JSON.stringify({ type: "promotion", title: "Ruim", data: { headline: "x", qr_url: "javascript:alert(1)" } }),
+      }),
+    ).rejects.toThrow(/contents_check/);
+    await expect(
+      rpc(editor, "create_block_content", {
+        p_item_id: blocks[1].id,
+        p_content: JSON.stringify({ type: "youtube", title: "Ruim", data: { video_id: "aaaaaaaaaaa", start_seconds: "10" } }),
+      }),
+    ).rejects.toThrow(/contents_check/);
+  });
+
+  it("um vínculo não muda de bloco nem de conteúdo", async () => {
+    const link = await db.as<{ id: string }>(editor, "select id from public.playlist_item_contents where item_id = $1 limit 1", [blocks[0].id]);
+    await expect(
+      db.as(editor, "update public.playlist_item_contents set item_id = $1 where id = $2", [blocks[1].id, link[0].id]),
+    ).rejects.toThrow(/permission denied/);
+    await db.as(editor, "update public.playlist_item_contents set is_enabled = false where id = $1", [link[0].id]);
+    await db.as(editor, "update public.playlist_item_contents set is_enabled = true where id = $1", [link[0].id]);
+  });
+
+  it("outra academia não vê os conteúdos dos blocos", async () => {
+    const rows = await db.as(outsider, "select id from public.playlist_item_contents where item_id = $1", [blocks[0].id]);
+    expect(rows).toHaveLength(0);
+  });
+
+  it("excluir o roteiro apaga blocos e vínculos, mas mantém os conteúdos", async () => {
+    const contentIds = await db.sql<{ content_id: string }>(
+      "select content_id from public.playlist_item_contents where item_id = any($1)",
+      [blocks.map((b) => b.id)],
+    );
+    await db.as(editor, "delete from public.playlists where id = $1", [roteiro]);
+    const links = await db.sql("select id from public.playlist_item_contents where item_id = any($1)", [blocks.map((b) => b.id)]);
+    expect(links).toHaveLength(0);
+    const kept = await db.sql("select id from public.contents where id = any($1)", [contentIds.map((c) => c.content_id)]);
+    expect(kept).toHaveLength(contentIds.length);
   });
 });
 
@@ -350,6 +479,42 @@ describe("pareamento e API do player", () => {
 
     // Nada da Academia B.
     expect(JSON.stringify(m)).not.toContain(contentB);
+  });
+
+  it("manifesto traz o rodízio de cada bloco e omite blocos sem conteúdo válido", async () => {
+    const block = await db.as<{ id: string }>(
+      editor,
+      "insert into public.playlist_items (gym_id, playlist_id, position, title, source, rotation, resume, duration_seconds) values ($1, $2, 99, 'Motivação', 'youtube', 'shuffle', true, 10) returning id",
+      [gymA, playlistA],
+    );
+    const empty = await db.as<{ id: string }>(
+      editor,
+      "insert into public.playlist_items (gym_id, playlist_id, position, title) values ($1, $2, 100, 'Vazio') returning id",
+      [gymA, playlistA],
+    );
+    for (const [title, active] of [["Rodízio 1", true], ["Rodízio 2", true], ["Rodízio desligado", false]] as const) {
+      const id = await rpc<string>(editor, "create_block_content", {
+        p_item_id: block[0].id,
+        p_content: JSON.stringify({ type: "quote", title, data: { text: title }, is_active: active }),
+      });
+      expect(id).toBeTruthy();
+    }
+    // Um conteúdo desligado só neste bloco também sai.
+    const extra = await rpc<string>(editor, "create_block_content", {
+      p_item_id: block[0].id,
+      p_content: JSON.stringify({ type: "quote", title: "Só fora deste bloco", data: { text: "x" } }),
+    });
+    await db.as(editor, "update public.playlist_item_contents set is_enabled = false where content_id = $1", [extra]);
+
+    const m = await rpc<Json>("anon", "player_get_manifest", { p_device_secret: deviceSecret("tv-3") });
+    const playlist = m.playlists.find((p: Json) => p.id === playlistA);
+    const item = playlist.items.find((i: Json) => i.id === block[0].id);
+    expect(item).toMatchObject({ title: "Motivação", source: "youtube", rotation: "shuffle", resume: true, duration_seconds: 10 });
+    expect(item.contents.map((c: Json) => c.title)).toEqual(["Rodízio 1", "Rodízio 2"]);
+    expect(item.content.title).toBe("Rodízio 1");
+    expect(playlist.items.some((i: Json) => i.id === empty[0].id)).toBe(false);
+
+    await db.as(editor, "delete from public.playlist_items where id = any($1)", [[block[0].id, empty[0].id]]);
   });
 
   it("heartbeat grava status saneado e não muda a versão do conteúdo", async () => {

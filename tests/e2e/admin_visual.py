@@ -58,22 +58,46 @@ contents = [
     content("c6", "video", "Vídeo institucional", {"muted": True}, media=vid, duration=62, play_full=True, age_h=20),
     content("c7", "qrcode", "Matrícula online", {"url": "https://forcatotal.com.br/matricula", "headline": "Matricule-se pelo celular"}, duration=20, age_h=30),
     content("c8", "promotion", "Black Friday", {"headline": "Black Friday", "highlight": "50% off"}, duration=20, ends=iso(now - timedelta(days=2)), usage=0, age_h=200),
+    content("c9", "youtube", "Rotina de treino para hipertrofia", {"video_id": "aqz-KE-bpKQ", "muted": True, "start_seconds": 45}, duration=10, age_h=1),
+    content("c10", "image", "Parceiro: clínica de estética", {"qr_url": "https://exemplo.com.br/parceiro", "qr_label": "Cupom para alunos"}, media=img, duration=10, age_h=1),
+    content("c11", "video", "Treino na unidade Campinas", {"muted": True, "credit": "@muscleworldct"}, media=vid, duration=10, age_h=1),
+    content("c12", "announcement", "Desafio Momento Selfie", {"headline": "Desafio Momento Selfie", "body": "Tire uma foto no espelho da academia e marque a gente nos stories."}, duration=10, age_h=1),
+    content("c13", "announcement", "Professores e equipamentos", {"headline": "Dúvida na execução? Chame um professor.", "body": "Devolva anilhas e halteres ao lugar depois de usar."}, duration=10, age_h=1),
 ]
 by_id = {c["id"]: c for c in contents}
 
 
-def items(pid, specs):
-    return [{"id": f"{pid}-i{n}", "gym_id": G, "playlist_id": pid, "content_id": cid, "position": n, "duration_seconds": d,
-             "is_enabled": e, "created_at": iso(now), "content": {k: v for k, v in by_id[cid].items() if k != "usage"}} for n, (cid, d, e) in enumerate(specs)]
+def block(pid, n, links, title=None, source="mixed", duration=None, purpose=None, rotation="sequential", resume=False, handle=None, enabled=True):
+    bid = f"{pid}-b{n}"
+    return {"id": bid, "gym_id": G, "playlist_id": pid, "position": n, "duration_seconds": duration, "is_enabled": enabled, "created_at": iso(now),
+            "title": title, "purpose": purpose, "source": source, "source_handle": handle, "rotation": rotation, "resume": resume,
+            "contents": [{"id": f"{bid}-l{k}", "gym_id": G, "item_id": bid, "content_id": cid, "position": k, "is_enabled": True, "created_at": iso(now),
+                          "content": {key: v for key, v in by_id[cid].items() if key != "usage"}} for k, cid in enumerate(links)]}
 
+
+def simple(pid, specs):
+    return [block(pid, n, [cid], duration=d, enabled=e) for n, (cid, d, e) in enumerate(specs)]
+
+
+roteiro = [
+    block(P1, 0, ["c1", "c9"], "Vídeo motivacional", "youtube", 10, "Motivação e inspiração", resume=True),
+    block(P1, 1, ["c10"], "Propaganda Instituto Lappidare", "ad", 10, "Divulgação comercial com QR Code"),
+    block(P1, 2, ["c11"], "Vídeos de outras unidades", "instagram", 10, "Divulgação da rede e integração das unidades", resume=True, handle="@muscleworldct"),
+    block(P1, 3, ["c2"], "Propaganda Restaurante", "ad", 10, "Divulgação de restaurante e promoção"),
+    block(P1, 4, [], "Especialista e atletas", "youtube", 10, "Conteúdo fitness e autoridade", resume=True),
+    block(P1, 5, ["c12"], "Desafio Momento Selfie", "announcement", 10, "Engajamento dos alunos"),
+    block(P1, 6, ["c7", "c5"], "Comunicado institucional", "announcement", 10, "Informações e serviços da academia"),
+    block(P1, 7, ["c1", "c9"], "Vídeo fitness", "youtube", 10, "Entretenimento e motivação", rotation="shuffle", resume=True),
+    block(P1, 8, ["c3", "c6"], "Competidores e atletas", "media", 10, "Reconhecimento e divulgação dos alunos"),
+    block(P1, 9, ["c13"], "Professores e equipamentos", "announcement", 10, "Orientação e segurança dos alunos"),
+]
 
 playlists = [
-    {"id": P1, "gym_id": G, "name": "Programação principal", "description": None, "created_at": iso(now - timedelta(days=3)), "updated_at": iso(now),
-     "items": items(P1, [("c1", None, True), ("c3", 30, True), ("c2", None, True), ("c4", None, True), ("c5", None, True), ("c6", None, True), ("c7", None, True)])},
+    {"id": P1, "gym_id": G, "name": "Roteiro principal", "description": None, "created_at": iso(now - timedelta(days=3)), "updated_at": iso(now), "items": roteiro},
     {"id": P2, "gym_id": G, "name": "Manhã: aulas e mobilidade", "description": None, "created_at": iso(now - timedelta(days=2)), "updated_at": iso(now),
-     "items": items(P2, [("c1", 600, True), ("c4", None, True), ("c7", None, False)])},
+     "items": simple(P2, [("c1", 600, True), ("c4", None, True), ("c7", None, False)])},
     {"id": P3, "gym_id": G, "name": "Noite: promoções", "description": None, "created_at": iso(now - timedelta(days=1)), "updated_at": iso(now),
-     "items": items(P3, [("c2", None, True), ("c3", None, True), ("c7", None, True)])},
+     "items": simple(P3, [("c2", None, True), ("c3", None, True), ("c7", None, True)])},
 ]
 
 screens = [
@@ -169,6 +193,10 @@ def handle(route):
 
 
 errors = []
+failed_hosts = set()
+# Hosts externos que o ambiente de teste não alcança (miniaturas do YouTube):
+# não são erros do app, mas ficam registrados no relatório.
+EXTERNAL = {"i.ytimg.com", "www.youtube.com", "www.youtube-nocookie.com"}
 with sync_playwright() as p:
     browser = p.chromium.launch(executable_path="/usr/bin/google-chrome", headless=True, args=["--no-sandbox"])
 
@@ -180,6 +208,7 @@ with sync_playwright() as p:
         pg = ctx.new_page()
         pg.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
         pg.on("pageerror", lambda e: errors.append(f"pageerror: {e}"))
+        pg.on("requestfailed", lambda r: failed_hosts.add(urlparse(r.url).hostname))
         return pg
 
     def shot(pg, name, path=None, wait="h1"):
@@ -216,11 +245,53 @@ with sync_playwright() as p:
     d.keyboard.press("Escape")
     shot(d, "08-midia", "/midia")
     shot(d, "09-playlists", "/playlists")
+    d.get_by_role("button", name="Nova playlist").first.click()
+    d.wait_for_selector("text=Roteiro pronto")
+    time.sleep(0.5)
+    d.screenshot(path=str(OUT / "09b-novo-roteiro.png"))
+    d.get_by_role("radio", name=re.compile("Em branco")).click()
+    time.sleep(0.3)
+    d.screenshot(path=str(OUT / "09c-nova-em-branco.png"))
+    d.keyboard.press("Escape")
     shot(d, "10-playlist-editor", f"/playlists/{P1}")
+    d.get_by_role("button", name=re.compile("^Vídeo motivacional")).first.click()
+    d.wait_for_selector("text=Itens do bloco")
+    time.sleep(0.8)
+    d.screenshot(path=str(OUT / "10b-bloco-youtube.png"))
+    d.keyboard.press("Escape")
+    time.sleep(0.4)
+    d.get_by_role("button", name=re.compile("^Propaganda Instituto")).first.click()
+    d.wait_for_selector("text=Enviar arte do parceiro")
+    time.sleep(0.6)
+    d.screenshot(path=str(OUT / "10c-bloco-propaganda.png"))
+    d.keyboard.press("Escape")
+    time.sleep(0.4)
+    d.get_by_role("button", name=re.compile("^Vídeos de outras unidades")).first.click()
+    d.wait_for_selector("text=Perfil do Instagram")
+    time.sleep(0.6)
+    d.screenshot(path=str(OUT / "10d-bloco-instagram.png"))
+    d.keyboard.press("Escape")
+    time.sleep(0.4)
+    d.get_by_role("button", name=re.compile("^Especialista e atletas")).first.click()
+    d.wait_for_selector("text=Vazio: a TV pula este bloco")
+    d.get_by_role("button", name="Outro tipo").click()
+    d.wait_for_selector("text=O que você quer mostrar nas TVs?")
+    time.sleep(0.4)
+    d.screenshot(path=str(OUT / "10e-bloco-outro-tipo.png"))
+    d.keyboard.press("Escape")
+    time.sleep(0.3)
+    d.keyboard.press("Escape")
+    time.sleep(0.4)
     d.get_by_role("button", name="Pré-visualizar").click()
     d.wait_for_selector("text=Mesmo motor de reprodução da TV")
     time.sleep(3)
     d.screenshot(path=str(OUT / "11-previa-playlist.png"))
+    d.keyboard.press("Escape")
+    shot(d, "11b-conteudos", "/conteudos")
+    d.get_by_role("button", name="Editar Parceiro: clínica de estética").first.click()
+    d.wait_for_selector("text=QR Code no canto (opcional)")
+    time.sleep(1.5)
+    d.screenshot(path=str(OUT / "11c-editar-propaganda-qr.png"))
     d.keyboard.press("Escape")
     shot(d, "12-programacao", "/programacao")
     d.get_by_role("button", name="Nova regra").click()
@@ -236,12 +307,28 @@ with sync_playwright() as p:
     m = new_page({"width": 390, "height": 844})
     shot(m, "17-mobile-dashboard", "/")
     shot(m, "18-mobile-playlist", f"/playlists/{P1}")
+    m.get_by_role("button", name=re.compile("^Vídeo motivacional")).first.click()
+    m.wait_for_selector("text=Itens do bloco")
+    time.sleep(0.8)
+    m.screenshot(path=str(OUT / "18b-mobile-bloco.png"))
+    m.keyboard.press("Escape")
+    time.sleep(0.4)
     m.get_by_role("button", name="Abrir menu").click()
     time.sleep(0.6)
     m.screenshot(path=str(OUT / "19-mobile-menu.png"))
     browser.close()
 
-relevant = [e for e in errors if "youtube" not in e.lower() and "realtime" not in e.lower() and "websocket" not in e.lower() and "ERR_FAILED" not in e]
+external_only = failed_hosts <= EXTERNAL
+relevant = [
+    e
+    for e in errors
+    if "youtube" not in e.lower()
+    and "realtime" not in e.lower()
+    and "websocket" not in e.lower()
+    and "ERR_FAILED" not in e
+    and not (external_only and "ERR_TUNNEL_CONNECTION_FAILED" in e)
+]
+print(f"hosts que falharam (rede do ambiente de teste): {sorted(h for h in failed_hosts if h)}")
 print(f"\nerros de console relevantes: {len(relevant)}")
 for e in relevant[:15]:
     print(" -", e[:300])

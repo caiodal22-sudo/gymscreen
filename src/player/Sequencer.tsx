@@ -1,13 +1,19 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 import type * as React from "react";
 import { isContentLive } from "@/domain/playlist";
+import { nextResumeOffset, pickChoiceIndex } from "@/domain/rotation";
+import { memoryRotationStore, type RotationStore } from "./runtime/rotationStore";
 import { Slide } from "./slides/Slide";
-import type { Brand, PlayableItem } from "./types";
+import type { Brand, PlayableBlock, PlayableItem } from "./types";
 
 /**
  * Motor de reprodução.
  *
- * - Toca os itens em loop, com transição suave (crossfade de 700 ms).
+ * - Percorre os blocos do roteiro em loop, com transição suave (crossfade de
+ *   700 ms). Em cada bloco toca um conteúdo por volta (rodízio), lembrando a
+ *   vez de cada bloco no aparelho.
+ * - Blocos com "continuar de onde parou" retomam vídeos no ponto em que a
+ *   volta anterior parou.
  * - O próximo slide é montado por baixo, invisível; só aparece quando avisa
  *   que está pronto (imagem carregada, vídeo tocando). Assim nunca há tela
  *   preta entre itens.
@@ -23,13 +29,15 @@ export interface SequencerHandle {
 }
 
 interface SequencerProps {
-  items: PlayableItem[];
+  blocks: PlayableBlock[];
   brand: Brand;
   online: boolean;
   /** Muda quando a playlist ativa muda: troca imediatamente. */
   playlistKey?: string | null;
   preview?: boolean;
   resolveMedia?: (url: string) => Promise<string>;
+  /** Vez de cada bloco e posição dos vídeos. Padrão: só em memória. */
+  rotation?: RotationStore;
   onItemStart?: (item: PlayableItem) => void;
   onItemEnd?: (item: PlayableItem, playedMs: number, completed: boolean) => void;
   idle: React.ReactNode;
@@ -63,21 +71,36 @@ function safetyMsFor(item: PlayableItem): number {
 
 const identity = async (url: string) => url;
 
+const isVideoLike = (item: PlayableItem) => item.type === "video" || item.type === "youtube";
+
+function baseStart(item: PlayableItem): number {
+  return item.type === "youtube" ? Number(item.data.start_seconds ?? 0) || 0 : 0;
+}
+
 export const Sequencer = forwardRef<SequencerHandle, SequencerProps>(function Sequencer(
-  { items, brand, online, playlistKey, preview, resolveMedia = identity, onItemStart, onItemEnd, idle },
+  { blocks, brand, online, playlistKey, preview, resolveMedia = identity, rotation, onItemStart, onItemEnd, idle },
   ref,
 ) {
   const [slots, setSlots] = useState<Slot[]>([]);
   const [isIdle, setIsIdle] = useState(false);
 
-  const itemsRef = useRef(items);
-  itemsRef.current = items;
+  const blocksRef = useRef(blocks);
+  blocksRef.current = blocks;
+  const fallbackStore = useRef<RotationStore | null>(null);
+  const storeRef = useRef<RotationStore>(rotation ?? (fallbackStore.current ??= memoryRotationStore()));
+  storeRef.current = rotation ?? (fallbackStore.current ??= memoryRotationStore());
   const onlineRef = useRef(online);
   onlineRef.current = online;
   const callbacks = useRef({ onItemStart, onItemEnd, resolveMedia });
   callbacks.current = { onItemStart, onItemEnd, resolveMedia };
 
-  const current = useRef<{ slotId: number; item: PlayableItem; shownAt: number | null } | null>(null);
+  const current = useRef<{
+    slotId: number;
+    item: PlayableItem;
+    block: PlayableBlock;
+    shownAt: number | null;
+    mediaDuration: number | null;
+  } | null>(null);
   const lastKey = useRef<string | null>(null);
   const slotSeq = useRef(0);
   const advanceSeq = useRef(0);
@@ -102,31 +125,55 @@ export const Sequencer = forwardRef<SequencerHandle, SequencerProps>(function Se
     });
   }, []);
 
-  const pickNext = useCallback((): PlayableItem | null => {
-    const list = itemsRef.current;
+  const playableCount = useCallback(
+    () => blocksRef.current.reduce((sum, b) => sum + b.choices.filter(isPlayable).length, 0),
+    [isPlayable],
+  );
+
+  /** Próximo bloco com algo para tocar e o conteúdo da vez nele. */
+  const pickNext = useCallback((): { block: PlayableBlock; item: PlayableItem } | null => {
+    const list = blocksRef.current;
     if (list.length === 0) return null;
-    const from = lastKey.current ? list.findIndex((i) => i.key === lastKey.current) : -1;
+    const store = storeRef.current;
+    const from = lastKey.current ? list.findIndex((b) => b.key === lastKey.current) : -1;
     for (let step = 1; step <= list.length; step++) {
-      const candidate = list[(from + step + list.length) % list.length];
-      if (isPlayable(candidate)) return candidate;
+      const block = list[(from + step + list.length) % list.length];
+      const index = pickChoiceIndex(block.choices, block.rotation, store.lastPlayed(block.key), (i) => isPlayable(block.choices[i]));
+      if (index === null) continue;
+      const choice = block.choices[index];
+      store.markPlayed(block.key, choice.contentId);
+      const resumes = block.resume && isVideoLike(choice) && !choice.playFull;
+      const startSeconds = baseStart(choice) + (resumes ? store.offset(choice.contentId) : 0);
+      return { block, item: { ...choice, startSeconds } };
     }
     return null;
   }, [isPlayable]);
 
-  const endCurrent = (completed: boolean) => {
+  const endCurrent = (completed: boolean, reachedEnd = false) => {
     const c = current.current;
-    if (c?.shownAt) callbacks.current.onItemEnd?.(c.item, Date.now() - c.shownAt, completed);
+    if (c?.shownAt) {
+      const playedMs = Date.now() - c.shownAt;
+      callbacks.current.onItemEnd?.(c.item, playedMs, completed);
+      if (c.block.resume && isVideoLike(c.item) && !c.item.playFull) {
+        const store = storeRef.current;
+        const duration = c.mediaDuration ?? c.item.media?.durationSeconds ?? null;
+        store.setOffset(
+          c.item.contentId,
+          nextResumeOffset(store.offset(c.item.contentId), playedMs / 1000, reachedEnd, duration, baseStart(c.item)),
+        );
+      }
+    }
     if (c) c.shownAt = null;
   };
 
   const advance = useCallback(
     async (reason: "start" | "timer" | "ended" | "error" | "skip" | "switch" | "retry") => {
       clearTimers();
-      endCurrent(reason === "timer" || reason === "ended");
+      endCurrent(reason === "timer" || reason === "ended", reason === "ended");
       const seq = ++advanceSeq.current;
 
-      const next = pickNext();
-      if (!next) {
+      const picked = pickNext();
+      if (!picked) {
         current.current = null;
         lastKey.current = null;
         setIsIdle(true);
@@ -135,7 +182,8 @@ export const Sequencer = forwardRef<SequencerHandle, SequencerProps>(function Se
         return;
       }
 
-      lastKey.current = next.key;
+      const next = picked.item;
+      lastKey.current = picked.block.key;
       const resolveUrl = async (url: string | null | undefined) => {
         if (!url) return null;
         try {
@@ -148,7 +196,7 @@ export const Sequencer = forwardRef<SequencerHandle, SequencerProps>(function Se
       if (!mounted.current || seq !== advanceSeq.current) return;
 
       const id = ++slotSeq.current;
-      current.current = { slotId: id, item: next, shownAt: null };
+      current.current = { slotId: id, item: next, block: picked.block, shownAt: null, mediaDuration: null };
       setSlots((prev) => [
         // descarta slots que nunca chegaram a aparecer
         ...prev.filter((s) => s.phase !== "loading"),
@@ -187,10 +235,15 @@ export const Sequencer = forwardRef<SequencerHandle, SequencerProps>(function Se
   const handleEnded = useCallback(
     (id: number) => {
       const c = current.current;
-      if (c?.slotId === id && c.item.playFull) void advance("ended");
+      if (c?.slotId === id && (c.item.playFull || c.block.resume)) void advance("ended");
     },
     [advance],
   );
+
+  const handleMeta = useCallback((id: number, meta: { durationSeconds: number }) => {
+    const c = current.current;
+    if (c?.slotId === id && Number.isFinite(meta.durationSeconds) && meta.durationSeconds > 0) c.mediaDuration = meta.durationSeconds;
+  }, []);
 
   const handleError = useCallback(
     (id: number, reason: string) => {
@@ -199,7 +252,7 @@ export const Sequencer = forwardRef<SequencerHandle, SequencerProps>(function Se
       if (import.meta.env.DEV) console.warn(`[gymscreen] item "${c.item.title}" falhou: ${reason}`);
       clearTimers();
       failures.current += 1;
-      const playable = itemsRef.current.filter(isPlayable).length;
+      const playable = playableCount();
       if (c.shownAt) {
         // Falhou depois de aparecer (ex.: vídeo corrompido no meio).
         void advance("error");
@@ -218,7 +271,7 @@ export const Sequencer = forwardRef<SequencerHandle, SequencerProps>(function Se
         timer.current = window.setTimeout(() => void advance("error"), 400);
       }
     },
-    [advance, isPlayable],
+    [advance, playableCount],
   );
 
   useImperativeHandle(ref, () => ({ skip: () => void advance("skip") }), [advance]);
@@ -247,15 +300,15 @@ export const Sequencer = forwardRef<SequencerHandle, SequencerProps>(function Se
   }, [playlistKey, advance]);
 
   // Lista mudou e estávamos parados (vazia ou tudo falhando): tenta de novo.
-  // Se o item atual saiu da lista, troca imediatamente.
+  // Se o conteúdo atual saiu do bloco (ou o bloco saiu), troca imediatamente.
   useEffect(() => {
     const c = current.current;
-    if (!c && items.length > 0 && failures.current === 0) {
+    if (!c && blocks.length > 0 && failures.current === 0) {
       void advance("retry");
-    } else if (c && !items.some((i) => i.key === c.item.key)) {
+    } else if (c && !blocks.some((b) => b.key === c.block.key && b.choices.some((i) => i.contentId === c.item.contentId))) {
       void advance("switch");
     }
-  }, [items, advance]);
+  }, [blocks, advance]);
 
   const shownAny = slots.some((s) => s.phase !== "loading");
 
@@ -282,6 +335,7 @@ export const Sequencer = forwardRef<SequencerHandle, SequencerProps>(function Se
             preview={preview}
             onReady={() => handleReady(slot.id)}
             onEnded={() => handleEnded(slot.id)}
+            onMeta={(meta) => handleMeta(slot.id, meta)}
             onError={(reason) => handleError(slot.id, reason)}
           />
         </div>

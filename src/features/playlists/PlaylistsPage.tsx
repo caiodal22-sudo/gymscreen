@@ -10,13 +10,14 @@ import { ConfirmDialog } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
-import { totalDuration } from "@/domain/playlist";
+import { blockAsTimed, liveBlockContents, roteiroDuration } from "@/domain/playlist";
 import type { Playlist } from "@/domain/types";
 import { errorMessage } from "@/lib/errors";
 import { formatDuration } from "@/lib/format";
 import { supabase } from "@/lib/supabase";
 import { useCurrentGym } from "../gym/GymProvider";
 import { keys, usePlaylists, useSchedules, useScreens, type PlaylistWithItems } from "../queries";
+import { NewPlaylistDialog } from "./NewPlaylistDialog";
 import { PlaylistNameDialog } from "./PlaylistNameDialog";
 
 export function PlaylistsPage() {
@@ -58,7 +59,7 @@ export function PlaylistsPage() {
     <>
       <PageHeader
         title="Playlists"
-        description="Sequências de conteúdos que tocam em loop. Cada TV toca a playlist padrão ou a que a programação mandar."
+        description="Roteiros que tocam em loop: blocos em ordem, e a cada volta o próximo item de cada bloco. Cada TV toca a playlist padrão ou a que a programação mandar."
         actions={
           <Button onClick={() => setCreating(true)}>
             <Plus />
@@ -79,7 +80,7 @@ export function PlaylistsPage() {
         <EmptyState
           icon={ListVideo}
           title="Nenhuma playlist"
-          description="Crie uma playlist e arraste os conteúdos na ordem em que devem aparecer."
+          description="Comece pelo roteiro pronto de 10 blocos e só preencha cada bloco, ou monte do zero."
           action={
             <Button onClick={() => setCreating(true)}>
               <Plus />
@@ -90,16 +91,20 @@ export function PlaylistsPage() {
       ) : (
         <ul className="grid gap-3">
           {playlists.data!.map((p) => {
-            const enabled = p.items.filter((i) => i.is_enabled);
+            const playing = p.items.filter((i) => i.is_enabled && liveBlockContents(i).length > 0);
+            const empty = p.items.filter((i) => i.is_enabled && liveBlockContents(i).length === 0).length;
             return (
               <li key={p.id} className="rounded-xl border border-border bg-surface p-4 transition-colors hover:border-input sm:p-5">
                 <div className="flex items-start justify-between gap-3">
                   <Link to={`/playlists/${p.id}`} className="min-w-0 flex-1 rounded-sm">
                     <h2 className="truncate text-[16px] font-semibold">{p.name}</h2>
                     <p className="mt-0.5 text-[13px] text-muted-foreground">
-                      {enabled.length === 0
-                        ? "Vazia"
-                        : `${enabled.length} ${enabled.length === 1 ? "item" : "itens"}, ${formatDuration(totalDuration(p.items))} por volta`}
+                      {playing.length === 0
+                        ? p.items.length === 0
+                          ? "Vazia"
+                          : `${p.items.length} ${p.items.length === 1 ? "bloco" : "blocos"}, nenhum com conteúdo`
+                        : `${playing.length} ${playing.length === 1 ? "bloco" : "blocos"}, ${formatDuration(roteiroDuration(p.items))} por volta`}
+                      {playing.length > 0 && empty > 0 && <span className="text-accent">{`, ${empty} ${empty === 1 ? "vazio" : "vazios"}`}</span>}
                     </p>
                   </Link>
                   <div className="flex items-center gap-1">
@@ -125,7 +130,7 @@ export function PlaylistsPage() {
                     </DropdownMenu>
                   </div>
                 </div>
-                <PlaylistTimeline items={p.items} className="mt-4" />
+                <PlaylistTimeline items={p.items.map((b) => ({ id: b.id, ...blockAsTimed(b) }))} className="mt-4" />
                 <p className="mt-2.5 text-[12.5px] text-subtle-foreground">{usedBy(p.id)}</p>
               </li>
             );
@@ -133,11 +138,7 @@ export function PlaylistsPage() {
         </ul>
       )}
 
-      <PlaylistNameDialog
-        open={creating}
-        onOpenChange={setCreating}
-        onSaved={(id) => navigate(`/playlists/${id}`)}
-      />
+      <NewPlaylistDialog open={creating} onOpenChange={setCreating} onCreated={(id) => navigate(`/playlists/${id}`)} />
       <PlaylistNameDialog open={Boolean(renaming)} onOpenChange={(o) => !o && setRenaming(null)} playlist={renaming} />
       <ConfirmDialog
         open={Boolean(removing)}

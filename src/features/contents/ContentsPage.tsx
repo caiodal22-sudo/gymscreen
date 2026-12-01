@@ -246,7 +246,7 @@ export function ContentsPage() {
                   </p>
                 </div>
                 <div className="hidden shrink-0 text-right text-[12.5px] text-muted-foreground md:block">
-                  {uses === 0 ? <span className="text-subtle-foreground">Fora de playlists</span> : uses === 1 ? "Em 1 playlist" : `Em ${uses} playlists`}
+                  {uses === 0 ? <span className="text-subtle-foreground">Fora de playlists</span> : uses === 1 ? "Em 1 bloco" : `Em ${uses} blocos`}
                 </div>
                 <Badge variant={STATUS[status].variant} className="shrink-0">
                   {STATUS[status].label}
@@ -295,7 +295,7 @@ export function ContentsPage() {
         title={`Excluir “${removing?.title}”?`}
         description={
           removing && usageCount(removing) > 0
-            ? `Ele também sai de ${usageCount(removing) === 1 ? "1 playlist" : `${usageCount(removing)} playlists`}. O histórico de exibições é mantido.`
+            ? `Ele também sai de ${usageCount(removing) === 1 ? "1 bloco de playlist" : `${usageCount(removing)} blocos de playlist`}. O histórico de exibições é mantido.`
             : "O histórico de exibições é mantido nos relatórios."
         }
         confirmLabel="Excluir conteúdo"

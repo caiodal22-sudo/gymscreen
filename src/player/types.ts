@@ -30,6 +30,14 @@ export interface ManifestItem {
   id: string;
   position: number;
   duration_seconds: number | null;
+  /** Blocos (migration 0007). Manifestos antigos guardados na TV não têm estes campos. */
+  title?: string | null;
+  source?: string;
+  source_handle?: string | null;
+  rotation?: "sequential" | "shuffle";
+  resume?: boolean;
+  contents?: ManifestContent[];
+  /** Primeiro conteúdo do bloco (compatibilidade). */
   content: ManifestContent;
 }
 
@@ -58,7 +66,10 @@ export interface Manifest {
 
 /** Item pronto para o sequenciador (painel e TV usam o mesmo formato). */
 export interface PlayableItem {
+  /** Único por bloco + conteúdo. */
   key: string;
+  /** Bloco do roteiro de onde o item saiu. */
+  blockKey: string;
   contentId: string;
   playlistId: string | null;
   type: ContentType;
@@ -77,6 +88,21 @@ export interface PlayableItem {
   } | null;
   /** URL de imagem de fundo opcional (comunicado/promoção) */
   backgroundUrl?: string | null;
+  /** Crédito na tela ("@perfil"). */
+  credit?: string | null;
+  /** Segundo em que vídeo/YouTube começa nesta exibição. */
+  startSeconds?: number;
+}
+
+/** Bloco do roteiro: a cada volta toca um dos seus itens. */
+export interface PlayableBlock {
+  key: string;
+  playlistId: string | null;
+  title: string | null;
+  rotation: "sequential" | "shuffle";
+  /** Vídeos continuam de onde pararam na volta anterior. */
+  resume: boolean;
+  choices: PlayableItem[];
 }
 
 export interface Brand {

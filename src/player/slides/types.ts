@@ -11,6 +11,8 @@ export interface SlideProps {
   /** Mídia terminou (usado quando "tocar até o fim"). */
   onEnded: () => void;
   onError: (reason: string) => void;
+  /** Informações descobertas ao carregar (ex.: duração do vídeo do YouTube). */
+  onMeta?: (meta: { durationSeconds: number }) => void;
   /** Duração em ms que este slide vai ficar na tela (para vídeos em loop). */
   plannedMs: number;
   /** Prévia no painel: sem som. */

@@ -43,6 +43,7 @@ await as(owner, "update public.gyms set brand_color = '#F2B705' where id = $1", 
 mkdirSync(join(mediaDir, gymId), { recursive: true });
 copyFileSync(join(mediaDir, "_src", "promo.jpg"), join(mediaDir, gymId, "promo.jpg"));
 copyFileSync(join(mediaDir, "_src", "clip.mp4"), join(mediaDir, gymId, "clip.mp4"));
+copyFileSync(join(mediaDir, "_src", "long.mp4"), join(mediaDir, gymId, "long.mp4"));
 
 const image = (await as(owner,
   `insert into public.media_assets (gym_id, kind, storage_path, mime_type, size_bytes, width, height, original_name)
@@ -53,6 +54,11 @@ const video = (await as(owner,
    values ($1, 'video', $2, 'video/mp4', $3, 1280, 720, 6, 'institucional.mp4') returning id`,
   [gymId, `${gymId}/clip.mp4`, statSync(join(mediaDir, gymId, "clip.mp4")).size]))[0].id;
 
+const longVideo = (await as(owner,
+  `insert into public.media_assets (gym_id, kind, storage_path, mime_type, size_bytes, width, height, duration_seconds, original_name)
+   values ($1, 'video', $2, 'video/mp4', $3, 1280, 720, 15, 'treino-longo.mp4') returning id`,
+  [gymId, `${gymId}/long.mp4`, statSync(join(mediaDir, gymId, "long.mp4")).size]))[0].id;
+
 const contents = [
   ["promotion", "Plano anual", { headline: "Plano anual", highlight: "R$ 99/mês", body: "Matrícula grátis até 31 de dezembro.", footer: "Fale com a recepção" }, null, 8, false],
   ["image", "Banner de verão", {}, image, 6, false],
@@ -62,14 +68,37 @@ const contents = [
   ["qrcode", "Matrícula online", { url: "https://forcatotal.com.br/matricula", headline: "Matricule-se pelo celular", caption: "Planos, horários e pagamento em 2 minutos." }, null, 6, false],
   ["announcement", "Horário de feriado", { headline: "Feriado de Natal: abrimos das 8h às 14h", body: "Dia 25/12. Aulas coletivas canceladas.", footer: "Boas festas!" }, null, 6, false],
 ];
+// Playlist comum: um bloco por conteúdo.
 const ids = [];
 for (const [i, [type, title, data, mediaId, duration, playFull]] of contents.entries()) {
   const c = (await as(owner,
     `insert into public.contents (gym_id, type, title, data, media_id, duration_seconds, play_full) values ($1, $2, $3, $4, $5, $6, $7) returning id`,
     [gymId, type, title, JSON.stringify(data), mediaId, duration, playFull]))[0].id;
   ids.push(c);
-  await as(owner, "insert into public.playlist_items (gym_id, playlist_id, content_id, position) values ($1, $2, $3, $4)", [gymId, playlistId, c, i]);
+  const block = (await as(owner, "insert into public.playlist_items (gym_id, playlist_id, position) values ($1, $2, $3) returning id", [gymId, playlistId, i]))[0].id;
+  await as(owner, "insert into public.playlist_item_contents (gym_id, item_id, content_id) values ($1, $2, $3)", [gymId, block, c]);
 }
 
+// Bloco com rodízio: um item diferente a cada volta (A, B, C, A…).
+const rotationBlock = (await as(owner,
+  "insert into public.playlist_items (gym_id, playlist_id, position, title, source, duration_seconds) values ($1, $2, 100, 'Rodízio', 'announcement', 4) returning id",
+  [gymId, playlistId]))[0].id;
+const rotationIds = [];
+for (const letter of ["A", "B", "C"]) {
+  rotationIds.push((await as(owner, "select public.create_block_content($1, $2) as id", [
+    rotationBlock,
+    JSON.stringify({ type: "announcement", title: `Rodízio ${letter}`, data: { headline: `Rodízio ${letter}` } }),
+  ]))[0].id);
+}
+
+// Bloco "continuar de onde parou": vídeo de 15 s em trechos de 4 s, com QR Code e crédito.
+const resumeBlock = (await as(owner,
+  "insert into public.playlist_items (gym_id, playlist_id, position, title, source, source_handle, duration_seconds, resume) values ($1, $2, 101, 'Trechos', 'instagram', '@muscleworldct', 4, true) returning id",
+  [gymId, playlistId]))[0].id;
+const resumeContent = (await as(owner, "select public.create_block_content($1, $2) as id", [
+  resumeBlock,
+  JSON.stringify({ type: "video", title: "Vídeo em trechos", media_id: longVideo, data: { muted: true, qr_url: "https://exemplo.com.br/parceiro", qr_label: "Cupom do parceiro" } }),
+]))[0].id;
+
 await db.end();
-console.log(JSON.stringify({ gymId, playlistId, owner, contentIds: ids }));
+console.log(JSON.stringify({ gymId, playlistId, owner, contentIds: ids, rotationIds, resumeContent }));

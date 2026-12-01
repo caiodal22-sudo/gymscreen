@@ -2,6 +2,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { useEffect, useRef } from "react";
 import { readableTextOn } from "@/lib/color";
 import { fitSize } from "./fit";
+import { hasCornerQr } from "./SlideExtras";
 import type { SlideProps } from "./types";
 
 /** Slides de texto ficam prontos imediatamente (ou quando o fundo carrega). */
@@ -44,7 +45,7 @@ export function AnnouncementSlide({ item, brand, backgroundUrl, onReady }: Slide
         </>
       )}
       <div className="absolute inset-y-0 left-0 w-[28px]" style={{ background: brand.color }} />
-      <div className="relative flex h-full flex-col justify-center gap-[40px] py-[110px] pl-[150px] pr-[180px]">
+      <div className={`relative flex h-full flex-col justify-center gap-[40px] py-[110px] pl-[150px] ${hasCornerQr(item) ? "pr-[480px]" : "pr-[180px]"}`}>
         <h2 className="max-w-[1400px] font-black leading-[0.92] condensed" style={{ fontSize: size }}>
           {headline}
         </h2>
@@ -77,7 +78,9 @@ export function PromotionSlide({ item, brand, backgroundUrl, onReady }: SlidePro
           <div className="absolute inset-y-0 left-0 w-[240px]" style={{ background: `linear-gradient(90deg, ${brand.color}, transparent)` }} />
         </div>
       )}
-      <div className={`relative flex h-full flex-col justify-between py-[100px] pl-[130px] ${backgroundUrl ? "pr-[46%]" : "pr-[130px]"}`}>
+      <div
+        className={`relative flex h-full flex-col justify-between py-[100px] pl-[130px] ${backgroundUrl ? "pr-[46%]" : hasCornerQr(item) ? "pr-[480px]" : "pr-[130px]"}`}
+      >
         {brand.logoUrl ? (
           <img
             src={brand.logoUrl}

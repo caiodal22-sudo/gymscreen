@@ -5,6 +5,7 @@ import { IdentifyOverlay, Overlay } from "./Overlay";
 import { PairingScreen } from "./PairingScreen";
 import { getDeviceSecret, getPairedScreenId, setPairedScreenId } from "./runtime/device";
 import * as mediaCache from "./runtime/mediaCache";
+import { localRotationStore } from "./runtime/rotationStore";
 import { primeShellCache } from "./runtime/shellCache";
 import { usePlayerRuntime } from "./runtime/usePlayerRuntime";
 import { Sequencer } from "./Sequencer";
@@ -58,6 +59,7 @@ export default function PlayerApp() {
 function PairedPlayer({ secret, onUnpaired }: { secret: string; onUnpaired: () => void }) {
   const runtime = usePlayerRuntime(secret);
   const [currentType, setCurrentType] = useState<ContentType | null>(null);
+  const [rotation] = useState(() => localRotationStore());
   const { onItemStart: runtimeItemStart } = runtime;
   const onItemStart = useCallback(
     (item: Parameters<typeof runtimeItemStart>[0]) => {
@@ -82,14 +84,15 @@ function PairedPlayer({ secret, onUnpaired }: { secret: string; onUnpaired: () =
 
   const idleMessage = !manifest.screen.is_active
     ? "TV pausada no painel"
-    : runtime.items.length === 0
+    : runtime.blocks.length === 0
       ? undefined
       : "Tentando carregar o conteúdo…";
 
   return (
     <>
       <Sequencer
-        items={manifest.screen.is_active ? runtime.items : []}
+        blocks={manifest.screen.is_active ? runtime.blocks : []}
+        rotation={rotation}
         brand={brand}
         online={runtime.online}
         playlistKey={runtime.activePlaylistId}

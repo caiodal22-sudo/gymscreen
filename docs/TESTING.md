@@ -19,9 +19,9 @@ Os testes de banco criam um banco descartável, aplicam `supabase/tests/supabase
 
 ## O que está coberto
 
-**Unitários (32)**: resolução da programação (fusos, janelas que viram a noite, prioridade, empate TV × geral, períodos), linha do tempo do dia, durações e validade de conteúdo, leitura de links do YouTube.
+**Unitários (54)**: resolução da programação (fusos, janelas que viram a noite, prioridade, empate TV × geral, períodos), linha do tempo do dia, durações e validade de conteúdo, leitura de links do YouTube, rodízio dos blocos (ordem, sorteio sem repetir, conteúdos fora do ar, reordenação), "continuar de onde parou", duração do roteiro, leitura do manifesto (inclusive o formato antigo guardado na TV), @perfil.
 
-**Banco (35)**, contra Postgres 16 real:
+**Banco (45)**, contra Postgres 16 real:
 - cadastro cria perfil; onboarding cria academia, proprietário e playlist; slug único; fuso inválido rejeitado
 - ninguém vira super admin nem altera o próprio plano
 - convites: e-mail errado não aceita, convite não é reutilizável
@@ -29,7 +29,10 @@ Os testes de banco criam um banco descartável, aplicam `supabase/tests/supabase
 - isolamento: outra academia não lê, não altera, não insere, não referencia por UUID, não aponta mídia para outra pasta, não muda `gym_id`
 - `anon` não lê nenhuma tabela
 - validação de dados por tipo de conteúdo; mídia em uso não pode ser apagada
-- reordenação atômica e consistente
+- reordenação atômica e consistente (blocos e conteúdos de cada bloco)
+- roteiro: criação com blocos numa transação, adição rápida no bloco com a duração do bloco, validação de QR Code/crédito/início, vínculo não troca de bloco, isolamento entre academias, excluir roteiro mantém os conteúdos
+- manifesto com rodízio: conteúdos do bloco em ordem, sem desligados ou inativos, blocos vazios omitidos
+- migration 0007 sobre dados existentes: cada item vira bloco com o mesmo conteúdo, ordem, tempo e liga/desliga; as TVs são avisadas
 - pareamento completo, código idempotente, limite de TVs do plano, troca de aparelho
 - segredo do aparelho só como hash
 - manifesto: só conteúdo ativo e vigente, na ordem, sem dados de outra academia
@@ -41,20 +44,20 @@ Os testes de banco criam um banco descartável, aplicam `supabase/tests/supabase
 - políticas do Storage por pasta da academia
 - funções de super admin
 
-**E2E do player (14 verificações)**, Chrome real + funções reais no Postgres via `tests/e2e/harness.mjs`:
-código na TV → pareamento → TV sai da tela de código sozinha → toca promoção, imagem, frase, vídeo até o fim, QR Code e comunicado → heartbeat grava status → comando "identificar" aparece → edição chega à TV e o texto novo aparece → exibições gravadas → YouTube indisponível é pulado → mídias em cache → indicador discreto sem internet → **recarregada sem internet, a TV abre do cache e continua tocando** → sem erros de JavaScript.
+**E2E do player (18 verificações)**, Chrome real + funções reais no Postgres via `tests/e2e/harness.mjs`:
+código na TV → pareamento → TV sai da tela de código sozinha → toca promoção, imagem, frase, vídeo até o fim, QR Code e comunicado → heartbeat grava status → comando "identificar" aparece → edição chega à TV e o texto novo aparece → exibições gravadas → YouTube indisponível é pulado → **bloco com rodízio mostra um item diferente por volta, em ordem** → **vídeo em trechos continua de onde parou na volta seguinte** → QR Code e @perfil sobre o vídeo → vez do rodízio guardada no aparelho → mídias em cache → indicador discreto sem internet → **recarregada sem internet, a TV abre do cache e continua tocando** → sem erros de JavaScript.
 
 **Painel (verificação visual)**: todas as páginas e diálogos principais renderizados no Chrome em desktop (1440 px) e celular (390 px), com respostas da API **simuladas**. Confere layout, navegação, diálogos e erros de console. Não testa a integração com o Supabase real.
 
-## Resultados (30/11/2026)
+## Resultados (01/12/2026, roteiro em blocos)
 
 | Suíte | Resultado |
 | --- | --- |
 | Typecheck (`tsc -b`) | sem erros |
-| Unitários | 32/32 |
-| Banco | 35/35 |
-| E2E do player | 14/14 |
-| Painel visual | 19 telas sem erro de JavaScript; problemas de layout no celular encontrados e corrigidos |
+| Unitários | 54/54 |
+| Banco | 45/45 |
+| E2E do player | 18/18 |
+| Painel visual | 27 telas sem erro de JavaScript (miniaturas do YouTube não carregam no ambiente de teste, sem acesso a i.ytimg.com); títulos cortados no celular encontrados e corrigidos |
 | Build de produção | ok |
 
 ## O que ainda não foi testado

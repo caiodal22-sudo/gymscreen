@@ -25,8 +25,9 @@ erDiagram
   gyms ||--o{ schedules : ""
   gyms ||--o{ play_logs : ""
   media_assets |o--o{ contents : "usada por"
-  playlists ||--o{ playlist_items : "contém"
-  contents ||--o{ playlist_items : "aparece em"
+  playlists ||--o{ playlist_items : "blocos"
+  playlist_items ||--o{ playlist_item_contents : "rodízio"
+  contents ||--o{ playlist_item_contents : "aparece em"
   playlists |o--o{ screens : "padrão de"
   playlists ||--o{ schedules : "programada em"
   screens |o--o{ schedules : "específica de"
@@ -46,7 +47,8 @@ erDiagram
 | `media_assets` | Arquivos do Storage | `storage_path` obrigatoriamente em `<gym_id>/…`, `kind`, `mime_type`, dimensões, duração |
 | `contents` | Conteúdos | `type`, `data` (JSON validado por tipo), `media_id`, `duration_seconds`, `play_full`, `starts_at`/`ends_at`, `is_active` |
 | `playlists` | Playlists | `name` |
-| `playlist_items` | Itens ordenados | `position`, `duration_seconds` (sobrepõe o do conteúdo), `is_enabled` |
+| `playlist_items` | Blocos do roteiro, em ordem | `position`, `title`, `purpose`, `source` (`youtube`, `instagram`, `announcement`, `ad`, `media`, `mixed`; só orienta o painel), `source_handle` (@perfil), `duration_seconds` (vale para cada conteúdo do bloco), `rotation` (`sequential` ou `shuffle`), `resume`, `is_enabled` |
+| `playlist_item_contents` | Conteúdos de cada bloco (migration 0007) | `item_id`, `content_id` (único por bloco), `position`, `is_enabled`. Só posição e liga/desliga podem ser alterados |
 | `schedules` | Regras de horário | `screen_id` nulo = todas as TVs, `days_of_week` (0=dom), `start_time`/`end_time` (fim ≤ início = vira a noite), `starts_on`/`ends_on`, `priority` |
 | `play_logs` | Exibições | `client_event_id` único por academia (idempotente), `duration_ms`, `completed`, título e tipo copiados (o histórico sobrevive à exclusão) |
 | `private.screen_credentials` | SHA-256 do segredo da TV | inacessível por API |
@@ -64,11 +66,17 @@ erDiagram
 | `quote` | `text` (1–280), `author` | — |
 | `qrcode` | `url` (http/https), `headline`, `caption` | — |
 
+Extras opcionais em qualquer tipo (`private.content_extras_are_valid`): `qr_url` (http/https, QR Code no canto da tela), `qr_label` (≤60), `credit` (≤60, ex.: "@muscleworldct") e `start_seconds` numérico (0–86400).
+
 A validação estrutural está em `private.content_data_is_valid` (check constraint). `play_full` só é aceito para vídeo e YouTube.
+
+### Roteiro em blocos
+
+Cada playlist é uma sequência de blocos. A TV toca os blocos em ordem e, em cada volta, mostra **um** conteúdo de cada bloco: o seguinte ao último exibido (`sequential`) ou um sorteado sem repetir o anterior (`shuffle`). A vez de cada bloco fica guardada no aparelho (ADR-006). Uma playlist comum é um roteiro em que cada bloco tem um conteúdo; a migration 0007 converteu os itens existentes assim.
 
 ## Integridade multi-tenant
 
-- Chaves compostas: `playlist_items (playlist_id, gym_id) → playlists (id, gym_id)` e `(content_id, gym_id) → contents (id, gym_id)`; o mesmo para `schedules`, `screens.default_playlist_id` e `contents.media_id`.
+- Chaves compostas: `playlist_items (playlist_id, gym_id) → playlists (id, gym_id)`, `playlist_item_contents (item_id, gym_id) → playlist_items (id, gym_id)` e `(content_id, gym_id) → contents (id, gym_id)`; o mesmo para `schedules`, `screens.default_playlist_id` e `contents.media_id`.
 - `gym_id` é imutável (trigger `prevent_gym_change`).
 - `created_by` é sempre preenchido pelo banco com `auth.uid()`.
 
@@ -84,7 +92,7 @@ Privilégios começam zerados para `anon` e `authenticated` e são liberados por
 | `gym_invites` | admin+ | via `create_gym_invite` | — | admin+ |
 | `screens` | membros | via `pair_screen` | admin+: nome, local, playlist padrão, ativa | admin+ |
 | `media_assets` | membros | editor+ | editor+: nome original | editor+ |
-| `contents`, `playlists`, `playlist_items` | membros | editor+ | editor+ | editor+ |
+| `contents`, `playlists`, `playlist_items`, `playlist_item_contents` | membros | editor+ | editor+ | editor+ |
 | `schedules` | membros | admin+ | admin+ | admin+ |
 | `play_logs` | membros | via `player_log_plays` | — | — |
 

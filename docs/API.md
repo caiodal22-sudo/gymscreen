@@ -44,14 +44,17 @@ Envie a cada 30 s. `p_status` aceita só campos conhecidos, com tamanho limitado
            "player_settings": { "show_clock": true, "show_logo": true } },
   "schedules": [{ "id": "…", "playlist_id": "…", "screen_id": null, "days_of_week": [1,2,3,4,5],
                   "start_time": "06:00", "end_time": "10:00", "starts_on": null, "ends_on": null, "priority": 0, "created_at": "…" }],
-  "playlists": [{ "id": "…", "name": "…", "items": [{ "id": "…", "position": 0, "duration_seconds": null,
-                  "content": { "id": "…", "type": "image", "title": "…", "data": {}, "duration_seconds": 15, "play_full": false,
+  "playlists": [{ "id": "…", "name": "…", "items": [{ "id": "…", "position": 0, "duration_seconds": 10,
+                  "title": "Vídeo motivacional", "source": "youtube", "source_handle": null,
+                  "rotation": "sequential", "resume": true,
+                  "contents": [{ "id": "…", "type": "image", "title": "…", "data": {}, "duration_seconds": 15, "play_full": false,
                                "starts_at": null, "ends_at": null,
                                "media": { "id": "…", "kind": "image", "path": "<gym>/<uuid>.jpg", "mime_type": "image/jpeg",
-                                          "size_bytes": 1, "width": 1920, "height": 1080, "duration_seconds": null } } }] }]
+                                          "size_bytes": 1, "width": 1920, "height": 1080, "duration_seconds": null } }],
+                  "content": { "…": "o primeiro de contents (compatibilidade com TVs ainda na versão anterior)" } }] }]
 }
 ```
-Inclui só itens habilitados de conteúdos ativos e não encerrados. Conteúdos agendados para o futuro vêm junto; a TV respeita `starts_at`.
+Cada item é um bloco do roteiro. Inclui só blocos habilitados e, dentro deles, só conteúdos habilitados, ativos e não encerrados; blocos que ficam sem conteúdo não vêm. Conteúdos agendados para o futuro vêm junto; a TV respeita `starts_at`.
 Mídia: `https://<projeto>.supabase.co/storage/v1/object/public/media/<path>`.
 
 ### `player_log_plays(p_device_secret, p_events)`
@@ -74,7 +77,10 @@ Até 500 eventos: `{ id (uuid do cliente), content_id, playlist_id, started_at, 
 | `remove_member(p_gym_id, p_user_id)` | admin (editores); proprietário (demais); qualquer um para sair | — |
 | `pair_screen(p_gym_id, p_code, p_name, p_location, p_default_playlist_id, p_replace_screen_id)` | admin | `uuid` da TV |
 | `send_screen_command(p_screen_id, p_command)` | editor | — (`identify` ou `reload`) |
-| `reorder_playlist_items(p_playlist_id, p_item_ids)` | editor (RLS) | — ; exige a lista completa |
+| `reorder_playlist_items(p_playlist_id, p_item_ids)` | editor (RLS) | — ; reordena os blocos; exige a lista completa |
+| `create_playlist_with_blocks(p_gym_id, p_name, p_blocks)` | editor (RLS) | `uuid` da playlist; cria playlist e blocos numa transação (até 60 blocos: `title`, `purpose`, `source`, `source_handle`, `duration_seconds`, `rotation`, `resume`) |
+| `create_block_content(p_item_id, p_content)` | editor (RLS) | `uuid` do conteúdo; cria o conteúdo já dentro do bloco (tempo padrão = tempo do bloco) |
+| `reorder_block_contents(p_item_id, p_link_ids)` | editor (RLS) | — ; reordena os conteúdos de um bloco; exige a lista completa |
 | `gym_dashboard_stats(p_gym_id, p_days)` | editor | `{ plays_today, seconds_today, by_day[], top_contents[] }` no fuso da academia |
 | `admin_list_gyms()` | super admin | academias com uso |
 | `admin_update_gym_plan(p_gym_id, p_plan, p_max_screens, p_trial_ends_at)` | super admin | — |

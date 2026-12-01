@@ -32,10 +32,16 @@ export interface TestDb {
   /** SQL com o papel e as claims do usuário (ou anon), como faria a API. */
   as<T = Record<string, unknown>>(actor: Actor, text: string, params?: unknown[]): Promise<T[]>;
   createUser(email: string, fullName?: string): Promise<TestUser>;
+  /** Aplica as migrations que ficaram de fora com `stopBefore`. */
+  applyRemaining(): Promise<void>;
   close(): Promise<void>;
 }
 
-export async function createTestDb(): Promise<TestDb> {
+/**
+ * @param options.stopBefore aplica só as migrations anteriores a este arquivo
+ *   (para testar a migração de dados existentes).
+ */
+export async function createTestDb(options: { stopBefore?: string } = {}): Promise<TestDb> {
   const dbName = `gymscreen_test_${process.pid}_${Math.random().toString(36).slice(2, 8)}`;
   const admin = new pg.Client({ ...baseConfig, database: "postgres" });
   await admin.connect();
@@ -48,13 +54,20 @@ export async function createTestDb(): Promise<TestDb> {
 
   await client.query(readFileSync(join(root, "tests", "supabase_stub.sql"), "utf8"));
   const migrationsDir = join(root, "migrations");
-  for (const file of readdirSync(migrationsDir).filter((f) => f.endsWith(".sql")).sort()) {
-    try {
-      await client.query(readFileSync(join(migrationsDir, file), "utf8"));
-    } catch (error) {
-      throw new Error(`Falha na migration ${file}: ${(error as Error).message}`);
+  const files = readdirSync(migrationsDir).filter((f) => f.endsWith(".sql")).sort();
+  const cut = options.stopBefore ? files.indexOf(options.stopBefore) : files.length;
+  if (cut < 0) throw new Error(`Migration ${options.stopBefore} não existe`);
+  const apply = async (list: string[]) => {
+    for (const file of list) {
+      try {
+        await client.query(readFileSync(join(migrationsDir, file), "utf8"));
+      } catch (error) {
+        throw new Error(`Falha na migration ${file}: ${(error as Error).message}`);
+      }
     }
-  }
+  };
+  await apply(files.slice(0, cut));
+  const applyRemaining = () => apply(files.slice(cut));
 
   const sql: TestDb["sql"] = async (text, params) => {
     const res = await client.query(text, params as unknown[]);
@@ -96,7 +109,7 @@ export async function createTestDb(): Promise<TestDb> {
     await cleanup.end();
   };
 
-  return { client, sql, as, createUser, close };
+  return { client, sql, as, createUser, applyRemaining, close };
 }
 
 /** Segredo de aparelho com 48 caracteres, como o player gera. */

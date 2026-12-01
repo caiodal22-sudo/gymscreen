@@ -136,8 +136,16 @@ export interface QrData {
   headline?: string;
   caption?: string;
 }
+/** Extras opcionais de qualquer conteúdo de mídia ou texto. */
+export interface ContentExtras {
+  /** QR Code no canto da tela (ex.: propaganda de parceiro). */
+  qr_url?: string;
+  qr_label?: string;
+  /** Crédito na tela, ex.: "@muscleworldct". */
+  credit?: string;
+}
 
-export type ContentData = Partial<YoutubeData & VideoData & TextCardData & QuoteData & QrData> &
+export type ContentData = Partial<YoutubeData & VideoData & TextCardData & QuoteData & QrData & ContentExtras> &
   Record<string, unknown>;
 
 export interface Content {
@@ -166,16 +174,42 @@ export interface Playlist {
   updated_at: string;
 }
 
+/** De onde vem o conteúdo de um bloco (guia o painel; não restringe tipos). */
+export type BlockSource = "youtube" | "instagram" | "announcement" | "ad" | "media" | "mixed";
+export type BlockRotation = "sequential" | "shuffle";
+
+/** Conteúdo dentro de um bloco do roteiro. */
+export interface PlaylistItemContent {
+  id: string;
+  gym_id: string;
+  item_id: string;
+  content_id: string;
+  position: number;
+  is_enabled: boolean;
+  created_at: string;
+  content?: Content;
+}
+
+/**
+ * Bloco do roteiro (tabela playlist_items). A cada volta da playlist o bloco
+ * mostra o próximo dos seus conteúdos.
+ */
 export interface PlaylistItem {
   id: string;
   gym_id: string;
   playlist_id: string;
-  content_id: string;
   position: number;
+  /** Tempo de cada conteúdo do bloco; null = tempo padrão de cada conteúdo. */
   duration_seconds: number | null;
   is_enabled: boolean;
   created_at: string;
-  content?: Content;
+  title: string | null;
+  purpose: string | null;
+  source: BlockSource;
+  source_handle: string | null;
+  rotation: BlockRotation;
+  resume: boolean;
+  contents: PlaylistItemContent[];
 }
 
 export interface Schedule {

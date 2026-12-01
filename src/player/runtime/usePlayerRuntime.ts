@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { resolvePlaylist, zonedMoment } from "@/domain/schedule";
 import { env } from "@/lib/env";
-import type { Brand, Manifest, PlayableItem } from "../types";
+import type { Brand, Manifest, PlayableBlock, PlayableItem } from "../types";
 import { fetchManifest, heartbeat, subscribeRealtime, UnpairedError } from "./api";
 import { resetDevice } from "./device";
-import { brandFromManifest, loadCachedManifest, manifestMediaUrls, playlistItems, saveManifest } from "./manifest";
+import { brandFromManifest, loadCachedManifest, manifestMediaUrls, playlistBlocks, saveManifest } from "./manifest";
 import * as mediaCache from "./mediaCache";
 import { flushPlays, recordPlay } from "./playLog";
 
@@ -16,7 +16,7 @@ const startedAt = Date.now();
 export interface RuntimeState {
   manifest: Manifest | null;
   brand: Brand | null;
-  items: PlayableItem[];
+  blocks: PlayableBlock[];
   activePlaylistId: string | null;
   online: boolean;
   identify: boolean;
@@ -177,20 +177,20 @@ export function usePlayerRuntime(secret: string): RuntimeState {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [manifest, tick]);
 
-  // Itens da playlist ativa (recalcula a validade dos conteúdos a cada tick)
-  const items = useMemo(() => {
+  // Blocos da playlist ativa (recalcula a validade dos conteúdos a cada tick)
+  const blocks = useMemo(() => {
     if (!manifest || !activePlaylistId) return [];
-    return playlistItems(manifest.playlists.find((p) => p.id === activePlaylistId));
+    return playlistBlocks(manifest.playlists.find((p) => p.id === activePlaylistId));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [manifest, activePlaylistId, tick]);
 
   // Mantém a mesma referência enquanto nada relevante mudar: o tick da
   // programação recalcula a lista a cada 15 s, mas o sequenciador só precisa
   // saber quando itens entram, saem ou o manifesto muda de versão.
-  const signature = items.map((i) => `${i.key}:${i.durationSeconds}`).join("|");
+  const signature = blocks.map((b) => `${b.key}[${b.choices.map((i) => `${i.contentId}:${i.durationSeconds}`).join(",")}]`).join("|");
   const version = manifest?.version;
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const stableItems = useMemo(() => items, [signature, version]);
+  const stableBlocks = useMemo(() => blocks, [signature, version]);
 
   const brand = useMemo(() => (manifest ? brandFromManifest(manifest) : null), [manifest]);
 
@@ -211,7 +211,7 @@ export function usePlayerRuntime(secret: string): RuntimeState {
   return {
     manifest,
     brand,
-    items: stableItems,
+    blocks: stableBlocks,
     activePlaylistId,
     online,
     identify,
