@@ -1,0 +1,101 @@
+# Banco de dados
+
+PostgreSQL (Supabase). Migrations versionadas em `supabase/migrations`, aplicadas em ordem:
+
+| Migration | Conteúdo |
+| --- | --- |
+| `…0100_core_schema.sql` | Tabelas, tipos, validações, triggers comuns |
+| `…0200_access_control.sql` | Privilégios por coluna, funções de papel, políticas RLS |
+| `…0300_admin_functions.sql` | Onboarding, convites, papéis, pareamento, comandos, reordenação, dashboard, super admin |
+| `…0400_change_tracking.sql` | Versão do conteúdo e avisos via Realtime |
+| `…0500_player_api.sql` | API do player (pareamento, heartbeat, manifesto, exibições) |
+| `…0600_storage.sql` | Bucket `media` e políticas do Storage |
+
+## Modelo
+
+```mermaid
+erDiagram
+  profiles ||--o{ gym_members : "participa"
+  gyms ||--o{ gym_members : "tem"
+  gyms ||--o{ gym_invites : ""
+  gyms ||--o{ screens : ""
+  gyms ||--o{ media_assets : ""
+  gyms ||--o{ contents : ""
+  gyms ||--o{ playlists : ""
+  gyms ||--o{ schedules : ""
+  gyms ||--o{ play_logs : ""
+  media_assets |o--o{ contents : "usada por"
+  playlists ||--o{ playlist_items : "contém"
+  contents ||--o{ playlist_items : "aparece em"
+  playlists |o--o{ screens : "padrão de"
+  playlists ||--o{ schedules : "programada em"
+  screens |o--o{ schedules : "específica de"
+  screens ||--|| screen_credentials : "private"
+  screens |o--o{ play_logs : ""
+```
+
+## Tabelas
+
+| Tabela | Finalidade | Campos relevantes |
+| --- | --- | --- |
+| `profiles` | 1:1 com `auth.users`, criado por trigger no cadastro | `email`, `full_name`, `is_super_admin` |
+| `gyms` | Academia (tenant) | `slug` único, `timezone`, `brand_color`, `logo_path`, `player_settings`, `plan`, `max_screens`, `trial_ends_at`, `content_version` |
+| `gym_members` | Usuário ↔ academia com papel | PK `(gym_id, user_id)`, `role` (`editor` < `admin` < `owner`) |
+| `gym_invites` | Convites por link (7 dias) | `token` aleatório de 48 hex, `email`, `role` (nunca `owner`) |
+| `screens` | TVs pareadas | `default_playlist_id`, `is_active`, `last_seen_at`, `player_status`, `pending_command` |
+| `media_assets` | Arquivos do Storage | `storage_path` obrigatoriamente em `<gym_id>/…`, `kind`, `mime_type`, dimensões, duração |
+| `contents` | Conteúdos | `type`, `data` (JSON validado por tipo), `media_id`, `duration_seconds`, `play_full`, `starts_at`/`ends_at`, `is_active` |
+| `playlists` | Playlists | `name` |
+| `playlist_items` | Itens ordenados | `position`, `duration_seconds` (sobrepõe o do conteúdo), `is_enabled` |
+| `schedules` | Regras de horário | `screen_id` nulo = todas as TVs, `days_of_week` (0=dom), `start_time`/`end_time` (fim ≤ início = vira a noite), `starts_on`/`ends_on`, `priority` |
+| `play_logs` | Exibições | `client_event_id` único por academia (idempotente), `duration_ms`, `completed`, título e tipo copiados (o histórico sobrevive à exclusão) |
+| `private.screen_credentials` | SHA-256 do segredo da TV | inacessível por API |
+| `private.pairing_requests` | Códigos de pareamento | código de 6 símbolos sem I/O/0/1, expira em 15 min |
+
+### Tipos de conteúdo e `data`
+
+| `type` | `data` | Mídia |
+| --- | --- | --- |
+| `image` | — | obrigatória (imagem) |
+| `video` | `muted` | obrigatória (vídeo) |
+| `youtube` | `video_id` (11 caracteres), `start_seconds`, `muted` | — |
+| `announcement` | `headline` (1–140), `body` (≤600), `footer` | opcional (fundo) |
+| `promotion` | `headline`, `highlight` (≤40), `body`, `footer` | opcional (fundo) |
+| `quote` | `text` (1–280), `author` | — |
+| `qrcode` | `url` (http/https), `headline`, `caption` | — |
+
+A validação estrutural está em `private.content_data_is_valid` (check constraint). `play_full` só é aceito para vídeo e YouTube.
+
+## Integridade multi-tenant
+
+- Chaves compostas: `playlist_items (playlist_id, gym_id) → playlists (id, gym_id)` e `(content_id, gym_id) → contents (id, gym_id)`; o mesmo para `schedules`, `screens.default_playlist_id` e `contents.media_id`.
+- `gym_id` é imutável (trigger `prevent_gym_change`).
+- `created_by` é sempre preenchido pelo banco com `auth.uid()`.
+
+## Controle de acesso
+
+Privilégios começam zerados para `anon` e `authenticated` e são liberados por tabela e por coluna:
+
+| Tabela | SELECT | INSERT | UPDATE | DELETE |
+| --- | --- | --- | --- | --- |
+| `profiles` | próprio, colegas de academia, super admin | trigger | só `full_name` do próprio | — |
+| `gyms` | membros | via `create_gym` | admin+: nome, fuso, cor, logo, ajustes do player | — |
+| `gym_members` | membros | via funções | via `update_member_role` | via `remove_member` |
+| `gym_invites` | admin+ | via `create_gym_invite` | — | admin+ |
+| `screens` | membros | via `pair_screen` | admin+: nome, local, playlist padrão, ativa | admin+ |
+| `media_assets` | membros | editor+ | editor+: nome original | editor+ |
+| `contents`, `playlists`, `playlist_items` | membros | editor+ | editor+ | editor+ |
+| `schedules` | membros | admin+ | admin+ | admin+ |
+| `play_logs` | membros | via `player_log_plays` | — | — |
+
+`anon` não lê nenhuma tabela (testado). O player usa só as funções `player_*`.
+
+## Índices
+
+Todas as FKs e filtros frequentes têm índice: `gym_id` em todas as tabelas, `(playlist_id, position)`, `(gym_id, started_at desc)` e `(screen_id, started_at desc)` em `play_logs`, `gym_members(user_id)`.
+
+## Manutenção prevista
+
+- `play_logs` cresce cerca de 5 mil linhas por TV por dia (item de 15 s, 20 h/dia). Ao passar de alguns milhões de linhas: particionar por mês ou agregar diariamente e apagar o detalhe antigo (Etapa 3).
+- Pedidos de pareamento expirados são apagados a cada novo pedido.
+- Backups: diários no plano Pro do Supabase (7 dias); PITR opcional.

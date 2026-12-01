@@ -1,0 +1,104 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "@fontsource-variable/archivo/wdth.css";
+
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * GymScreen — tokens do painel.
+ * Base grafite (piso de borracha), texto cor de giz. O amarelo (anilha de
+ * 15 kg) marca foco e item ativo; botões primários são giz sobre grafite.
+ * A playlist aparece como uma barra carregada de "anilhas", uma por item.
+ */
+@theme static {
+  --font-sans: "Archivo Variable", "Archivo", ui-sans-serif, system-ui, sans-serif;
+
+  --color-background: #18191c;
+  --color-surface: #1e2024;
+  --color-raised: #25282d;
+  --color-border: #30343a;
+  --color-input: #383c43;
+  --color-foreground: #ecebe7;
+  --color-muted-foreground: #9ba0a8;
+  --color-subtle-foreground: #6f747c;
+
+  --color-primary: #ecebe7;
+  --color-primary-foreground: #18191c;
+  --color-accent: #f2b705;
+  --color-accent-foreground: #18191c;
+  --color-destructive: #e0413a;
+  --color-destructive-foreground: #fff;
+  --color-success: #33a35a;
+  --color-ring: #f2b705;
+
+  /* Tipos de conteúdo: paleta categórica validada (CVD e contraste) no fundo
+     escuro, em ordem fixa. Sempre acompanhada de ícone e nome do tipo. */
+  --color-type-image: #338ced;
+  --color-type-video: #e76624;
+  --color-type-youtube: #00a888;
+  --color-type-announcement: #d28e05;
+  --color-type-promotion: #e24d8b;
+  --color-type-quote: #0aac23;
+  --color-type-qrcode: #9887ef;
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+  --radius-xl: 14px;
+}
+
+@layer base {
+  * {
+    border-color: var(--color-border);
+  }
+
+  html {
+    color-scheme: dark;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    background: var(--color-background);
+    color: var(--color-foreground);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.5;
+    font-feature-settings: "tnum" 0;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1, h2, h3 {
+    font-stretch: 87.5%;
+    letter-spacing: -0.01em;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: color-mix(in srgb, var(--color-accent) 35%, transparent);
+  }
+}
+
+@utility tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+@utility condensed {
+  font-stretch: 75%;
+}
+
+@utility semi-condensed {
+  font-stretch: 87.5%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

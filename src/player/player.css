@@ -1,0 +1,14 @@
+/* Identidade do player: tipografia condensada, sem cursor, sem seleção. */
+html.player-mode,
+html.player-mode body {
+  background: #000;
+  overflow: hidden;
+  cursor: none;
+  user-select: none;
+  -webkit-user-select: none;
+  overscroll-behavior: none;
+}
+
+html.player-mode body {
+  font-size: 16px;
+}

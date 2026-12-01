@@ -1,0 +1,10 @@
+{
+  "name": "GymScreen",
+  "short_name": "GymScreen",
+  "start_url": "/player",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#000000",
+  "theme_color": "#18191c",
+  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

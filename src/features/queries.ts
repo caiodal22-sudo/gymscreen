@@ -1,0 +1,131 @@
+/**
+ * Consultas compartilhadas entre páginas. Chaves sempre começam pelo recurso
+ * e terminam no gymId, para invalidar por academia.
+ */
+import { useQuery } from "@tanstack/react-query";
+import type {
+  Content,
+  DashboardStats,
+  MediaAsset,
+  Playlist,
+  PlaylistItem,
+  Schedule,
+  Screen,
+} from "@/domain/types";
+import { supabase } from "@/lib/supabase";
+
+export const keys = {
+  screens: (gymId: string) => ["screens", gymId] as const,
+  contents: (gymId: string) => ["contents", gymId] as const,
+  media: (gymId: string) => ["media", gymId] as const,
+  playlists: (gymId: string) => ["playlists", gymId] as const,
+  playlist: (id: string) => ["playlist", id] as const,
+  schedules: (gymId: string) => ["schedules", gymId] as const,
+  stats: (gymId: string) => ["stats", gymId] as const,
+  members: (gymId: string) => ["members", gymId] as const,
+  invites: (gymId: string) => ["invites", gymId] as const,
+};
+
+function unwrap<T>(res: { data: unknown; error: unknown }): T {
+  if (res.error) throw res.error;
+  return res.data as T;
+}
+
+export function useScreens(gymId: string, options: { live?: boolean } = {}) {
+  return useQuery({
+    queryKey: keys.screens(gymId),
+    queryFn: async () =>
+      unwrap<Screen[]>(await supabase.from("screens").select("*").eq("gym_id", gymId).order("created_at")),
+    refetchInterval: options.live ? 15_000 : false,
+  });
+}
+
+export function useContents(gymId: string) {
+  return useQuery({
+    queryKey: keys.contents(gymId),
+    queryFn: async () =>
+      unwrap<(Content & { usage: { count: number }[] })[]>(
+        await supabase
+          .from("contents")
+          .select("*, media:media_assets(*), usage:playlist_items(count)")
+          .eq("gym_id", gymId)
+          .order("created_at", { ascending: false }),
+      ),
+  });
+}
+
+export function useMedia(gymId: string) {
+  return useQuery({
+    queryKey: keys.media(gymId),
+    queryFn: async () =>
+      unwrap<(MediaAsset & { usage: { count: number }[] })[]>(
+        await supabase
+          .from("media_assets")
+          .select("*, usage:contents(count)")
+          .eq("gym_id", gymId)
+          .order("created_at", { ascending: false }),
+      ),
+  });
+}
+
+export const PLAYLIST_ITEMS_SELECT =
+  "id, gym_id, playlist_id, content_id, position, duration_seconds, is_enabled, created_at, content:contents(*, media:media_assets(*))";
+
+export type PlaylistWithItems = Playlist & { items: PlaylistItem[] };
+
+export function usePlaylists(gymId: string) {
+  return useQuery({
+    queryKey: keys.playlists(gymId),
+    queryFn: async () => {
+      const rows = unwrap<PlaylistWithItems[]>(
+        await supabase
+          .from("playlists")
+          .select(`*, items:playlist_items(${PLAYLIST_ITEMS_SELECT})`)
+          .eq("gym_id", gymId)
+          .order("created_at"),
+      );
+      for (const p of rows) p.items.sort((a, b) => a.position - b.position || a.created_at.localeCompare(b.created_at));
+      return rows;
+    },
+  });
+}
+
+export function usePlaylist(id: string) {
+  return useQuery({
+    queryKey: keys.playlist(id),
+    queryFn: async () => {
+      const row = unwrap<PlaylistWithItems | null>(
+        await supabase.from("playlists").select(`*, items:playlist_items(${PLAYLIST_ITEMS_SELECT})`).eq("id", id).maybeSingle(),
+      );
+      row?.items.sort((a, b) => a.position - b.position || a.created_at.localeCompare(b.created_at));
+      return row;
+    },
+  });
+}
+
+export function useSchedules(gymId: string) {
+  return useQuery({
+    queryKey: keys.schedules(gymId),
+    queryFn: async () =>
+      unwrap<Schedule[]>(
+        await supabase
+          .from("schedules")
+          .select("*")
+          .eq("gym_id", gymId)
+          .order("priority", { ascending: false })
+          .order("created_at", { ascending: false }),
+      ),
+  });
+}
+
+export function useDashboardStats(gymId: string) {
+  return useQuery({
+    queryKey: keys.stats(gymId),
+    queryFn: async () => unwrap<DashboardStats>(await supabase.rpc("gym_dashboard_stats", { p_gym_id: gymId, p_days: 7 })),
+    refetchInterval: 60_000,
+  });
+}
+
+export function usageCount(row: { usage?: { count: number }[] }): number {
+  return row.usage?.[0]?.count ?? 0;
+}
