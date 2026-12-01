@@ -1,6 +1,16 @@
 # Changelog
 
-## 0.1.0 — 30/11/2026 (MVP, não publicado)
+## 0.1.1 — 01/12/2026 (homologação)
+
+### Adicionado
+- Configuração de build do Netlify (`netlify.toml`, fallback de SPA e cabeçalhos)
+- Ambiente de homologação no ar: Supabase (São Paulo) + Netlify com deploy contínuo da `main`
+
+### Alterado
+- Promoção na TV usa o logo da academia no cabeçalho e o adapta a fundos claros; o selo de logo do canto some nesse slide para não repetir
+- Login e cadastro limpam a mensagem de erro ao editar o e-mail ou a senha
+
+## 0.1.0 — 30/11/2026 (MVP)
 
 ### Adicionado
 - Esquema multi-tenant com RLS, privilégios por coluna e chaves compostas por academia

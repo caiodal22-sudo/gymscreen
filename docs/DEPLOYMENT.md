@@ -1,6 +1,21 @@
 # Implantação
 
-Três partes: o projeto Supabase (banco, login, arquivos), a hospedagem do app (painel e player) e a instalação nas TVs. Nada disso foi executado ainda: são os passos para a primeira academia piloto.
+Três partes: o projeto Supabase (banco, login, arquivos), a hospedagem do app (painel e player) e a instalação nas TVs.
+
+## 0. Ambiente atual (homologação / demonstração)
+
+Criado em 01/12/2026. É o único ambiente; ainda não há produção separada.
+
+| Parte | Onde | Estado |
+| --- | --- | --- |
+| Supabase | projeto `gymscreen` (ref `atzevxwrnoynsibkuqyg`), São Paulo, plano Free | 6 migrations aplicadas; bucket `media` com limite de 50 MB por arquivo |
+| App | Netlify, site `gymscreen-m444` → https://gymscreen-m444.netlify.app | Deploy contínuo a partir da branch `main` do GitHub; variáveis `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` configuradas |
+| Código | github.com/caiodal22-sudo/gymscreen | Branch `main` |
+| Dados | academia de demonstração "Musclefit Indaiatuba" com logo, 9 conteúdos, playlists Principal e Madrugada e uma regra 00:00–05:00 | Conteúdos de exemplo; a promoção é fictícia |
+
+Pendências deste ambiente: Site URL e Redirect URLs do Auth apontando para o domínio do Netlify; SMTP próprio; tornar o repositório privado; apagar a edge function temporária `gymscreen-demo-seed` (já desativada, responde 410).
+
+Plano Free do Supabase pausa o projeto após 7 dias sem uso e não tem backup diário. Antes de ter clientes pagantes: plano Pro e um projeto separado para produção.
 
 ## 1. Supabase
 
@@ -24,7 +39,7 @@ Ambientes: use um projeto Supabase para homologação e outro para produção, c
 
 ## 2. App (painel + player)
 
-Qualquer hospedagem de site estático com HTTPS e fallback de SPA. `vercel.json` e `public/_redirects` (Netlify/Cloudflare Pages) já estão no projeto.
+Qualquer hospedagem de site estático com HTTPS e fallback de SPA. `netlify.toml` (em uso) e `vercel.json` já estão no projeto.
 
 | Variável | Valor |
 | --- | --- |
