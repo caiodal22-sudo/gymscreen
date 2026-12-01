@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { ContentType } from "@/domain/types";
 import { env } from "@/lib/env";
 import { IdentifyOverlay, Overlay } from "./Overlay";
 import { PairingScreen } from "./PairingScreen";
@@ -56,6 +57,15 @@ export default function PlayerApp() {
 
 function PairedPlayer({ secret, onUnpaired }: { secret: string; onUnpaired: () => void }) {
   const runtime = usePlayerRuntime(secret);
+  const [currentType, setCurrentType] = useState<ContentType | null>(null);
+  const { onItemStart: runtimeItemStart } = runtime;
+  const onItemStart = useCallback(
+    (item: Parameters<typeof runtimeItemStart>[0]) => {
+      setCurrentType(item.type);
+      runtimeItemStart(item);
+    },
+    [runtimeItemStart],
+  );
 
   useEffect(() => {
     if (runtime.unpaired) onUnpaired();
@@ -84,11 +94,11 @@ function PairedPlayer({ secret, onUnpaired }: { secret: string; onUnpaired: () =
         online={runtime.online}
         playlistKey={runtime.activePlaylistId}
         resolveMedia={mediaCache.resolve}
-        onItemStart={runtime.onItemStart}
+        onItemStart={onItemStart}
         onItemEnd={runtime.onItemEnd}
         idle={<IdleSlide brand={brand} message={idleMessage} />}
       />
-      <Overlay brand={brand} offline={!runtime.online} />
+      <Overlay brand={brand} offline={!runtime.online} hideLogo={currentType === "promotion"} />
       {runtime.identify && <IdentifyOverlay name={manifest.screen.name} location={manifest.screen.location} />}
     </>
   );

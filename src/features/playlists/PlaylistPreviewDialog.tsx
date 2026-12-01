@@ -52,7 +52,7 @@ export function PlaylistPreviewDialog({
               onItemStart={setCurrent}
               idle={<IdleSlide brand={brand} message="Playlist vazia" />}
             />
-            <Overlay brand={brand} offline={false} />
+            <Overlay brand={brand} offline={false} hideLogo={current?.type === "promotion"} />
           </Stage>
         )}
         <PlaylistTimeline items={items} activeId={current?.key} height="h-2" />

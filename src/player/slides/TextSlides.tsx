@@ -78,7 +78,16 @@ export function PromotionSlide({ item, brand, backgroundUrl, onReady }: SlidePro
         </div>
       )}
       <div className={`relative flex h-full flex-col justify-between py-[100px] pl-[130px] ${backgroundUrl ? "pr-[46%]" : "pr-[130px]"}`}>
-        <p className="text-[38px] font-bold opacity-75">{brand.name}</p>
+        {brand.logoUrl ? (
+          <img
+            src={brand.logoUrl}
+            alt={brand.name}
+            className="h-[96px] w-auto max-w-[520px] self-start object-contain object-left"
+            style={{ filter: ink === "#0f1012" ? "brightness(0)" : undefined }}
+          />
+        ) : (
+          <p className="text-[38px] font-bold opacity-75">{brand.name}</p>
+        )}
         <div>
           <h2 className="font-black leading-[0.9] condensed" style={{ fontSize: headSize }}>
             {headline}

@@ -54,10 +54,10 @@ export function LoginPage() {
       <form onSubmit={onSubmit} className="grid gap-4" noValidate>
         {error && <ErrorState error={error} />}
         <Field label="E-mail" htmlFor="email" error={errors.email?.message}>
-          <Input id="email" type="email" autoComplete="email" autoFocus aria-invalid={!!errors.email} {...form.register("email")} />
+          <Input id="email" type="email" autoComplete="email" autoFocus aria-invalid={!!errors.email} {...form.register("email", { onChange: () => setError(null) })} />
         </Field>
         <Field label="Senha" htmlFor="password" error={errors.password?.message}>
-          <Input id="password" type="password" autoComplete="current-password" aria-invalid={!!errors.password} {...form.register("password")} />
+          <Input id="password" type="password" autoComplete="current-password" aria-invalid={!!errors.password} {...form.register("password", { onChange: () => setError(null) })} />
         </Field>
         <div className="-mt-1 text-right">
           <Link to="/recuperar-senha" className="text-[13px] text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">

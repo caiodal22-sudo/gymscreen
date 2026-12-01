@@ -81,7 +81,7 @@ export function SignupPage() {
           <Input id="fullName" autoComplete="name" autoFocus aria-invalid={!!errors.fullName} {...form.register("fullName")} />
         </Field>
         <Field label="E-mail" htmlFor="email" error={errors.email?.message}>
-          <Input id="email" type="email" autoComplete="email" aria-invalid={!!errors.email} {...form.register("email")} />
+          <Input id="email" type="email" autoComplete="email" aria-invalid={!!errors.email} {...form.register("email", { onChange: () => setError(null) })} />
         </Field>
         <Field label="Senha" htmlFor="password" error={errors.password?.message} hint="Mínimo de 8 caracteres.">
           <Input id="password" type="password" autoComplete="new-password" aria-invalid={!!errors.password} {...form.register("password")} />

@@ -17,10 +17,10 @@ export function Clock({ timezone, className }: { timezone: string; className?: s
 }
 
 /** Relógio e logo nos cantos, sobre o conteúdo (configurável por academia). */
-export function Overlay({ brand, offline }: { brand: Brand; offline: boolean }) {
+export function Overlay({ brand, offline, hideLogo }: { brand: Brand; offline: boolean; hideLogo?: boolean }) {
   return (
     <div className="pointer-events-none absolute inset-0 z-20">
-      {brand.showLogo && brand.logoUrl && (
+      {brand.showLogo && brand.logoUrl && !hideLogo && (
         <img
           src={brand.logoUrl}
           alt=""
