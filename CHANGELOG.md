@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1 — 02/12/2026
+
+### Corrigido
+- TV com o relógio errado (comum em TV Box): a programação, a validade dos conteúdos e o relógio na tela passam a usar a hora do servidor, medida a cada heartbeat e guardada para abrir sem internet
+- Tela de pareamento pedia o código de novo a cada 3 s quando o relógio do aparelho estava adiantado; agora quem decide se o código venceu é o servidor
+
 ## 0.2.0 — 01/12/2026 (roteiro automático)
 
 ### Adicionado

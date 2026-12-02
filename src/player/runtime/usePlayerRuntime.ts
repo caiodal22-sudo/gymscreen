@@ -4,6 +4,7 @@ import { env } from "@/lib/env";
 import type { Brand, Manifest, PlayableBlock, PlayableItem } from "../types";
 import { fetchManifest, heartbeat, subscribeRealtime, UnpairedError } from "./api";
 import { resetDevice } from "./device";
+import { serverNow, syncClock } from "./clock";
 import { brandFromManifest, loadCachedManifest, manifestMediaUrls, playlistBlocks, saveManifest } from "./manifest";
 import * as mediaCache from "./mediaCache";
 import { flushPlays, recordPlay } from "./playLog";
@@ -77,6 +78,7 @@ export function usePlayerRuntime(secret: string): RuntimeState {
       const item = currentItem.current;
       const m = manifestRef.current;
       try {
+        const sentAt = Date.now();
         const res = await heartbeat(secret, {
           app_version: env.appVersion,
           content_id: item?.contentId,
@@ -91,6 +93,7 @@ export function usePlayerRuntime(secret: string): RuntimeState {
           uptime_seconds: Math.round((Date.now() - startedAt) / 1000),
           manifest_version: m?.version,
         });
+        syncClock(res.server_time, sentAt, Date.now());
         setOnline(true);
         if (!m || res.version !== m.version) void refreshManifest();
         if (res.command === "reload") window.location.reload();
@@ -154,7 +157,7 @@ export function usePlayerRuntime(secret: string): RuntimeState {
       const m = manifestRef.current;
       const hours = (Date.now() - startedAt) / 3_600_000;
       if (m && hours > 20 && navigator.onLine) {
-        const { minutes } = zonedMoment(new Date(), m.gym.timezone);
+        const { minutes } = zonedMoment(serverNow(), m.gym.timezone);
         if (minutes >= 4 * 60 && minutes < 4 * 60 + 30) window.location.reload();
       }
     }, SCHEDULE_TICK_MS);
@@ -171,7 +174,7 @@ export function usePlayerRuntime(secret: string): RuntimeState {
   // Qual playlist vale agora
   const activePlaylistId = useMemo(() => {
     if (!manifest || !manifest.screen.is_active) return null;
-    const at = zonedMoment(new Date(), manifest.gym.timezone);
+    const at = zonedMoment(serverNow(), manifest.gym.timezone);
     return resolvePlaylist(manifest.schedules, manifest.screen.id, manifest.screen.default_playlist_id, at).playlistId;
     // tick força reavaliação periódica
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -180,7 +183,7 @@ export function usePlayerRuntime(secret: string): RuntimeState {
   // Blocos da playlist ativa (recalcula a validade dos conteúdos a cada tick)
   const blocks = useMemo(() => {
     if (!manifest || !activePlaylistId) return [];
-    return playlistBlocks(manifest.playlists.find((p) => p.id === activePlaylistId));
+    return playlistBlocks(manifest.playlists.find((p) => p.id === activePlaylistId), serverNow());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [manifest, activePlaylistId, tick]);
 

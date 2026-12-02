@@ -54,7 +54,7 @@ código na TV → pareamento → TV sai da tela de código sozinha → toca prom
 | Suíte | Resultado |
 | --- | --- |
 | Typecheck (`tsc -b`) | sem erros |
-| Unitários | 54/54 |
+| Unitários | 57/57 (inclui o relógio da TV, 02/12) |
 | Banco | 45/45 |
 | E2E do player | 18/18 |
 | Painel visual | 27 telas sem erro de JavaScript (miniaturas do YouTube não carregam no ambiente de teste, sem acesso a i.ytimg.com); títulos cortados no celular encontrados e corrigidos |

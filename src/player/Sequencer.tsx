@@ -2,6 +2,7 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useSta
 import type * as React from "react";
 import { isContentLive } from "@/domain/playlist";
 import { nextResumeOffset, pickChoiceIndex } from "@/domain/rotation";
+import { serverNow } from "./runtime/clock";
 import { memoryRotationStore, type RotationStore } from "./runtime/rotationStore";
 import { Slide } from "./slides/Slide";
 import type { Brand, PlayableBlock, PlayableItem } from "./types";
@@ -122,7 +123,7 @@ export const Sequencer = forwardRef<SequencerHandle, SequencerProps>(function Se
       play_full: item.playFull,
       starts_at: item.startsAt,
       ends_at: item.endsAt,
-    });
+    }, serverNow());
   }, []);
 
   const playableCount = useCallback(

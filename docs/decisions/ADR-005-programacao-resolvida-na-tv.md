@@ -6,4 +6,4 @@
 
 **Motivo:** a TV segue a programação sem internet; o servidor não precisa de agendador.
 
-**Consequências:** o relógio do aparelho precisa estar certo (Android sincroniza por rede). A regra de desempate está documentada e testada.
+**Consequências:** a TV precisa saber a hora certa. Desde 02/12/2026 ela usa a hora do servidor (diferença medida a cada heartbeat e guardada no aparelho), porque um TV Box testado estava com o relógio 10 minutos adiantado. A regra de desempate está documentada e testada.

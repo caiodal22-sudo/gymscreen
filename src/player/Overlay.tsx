@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
+import { serverNow } from "./runtime/clock";
 import type { Brand } from "./types";
 
 export function Clock({ timezone, className }: { timezone: string; className?: string }) {
-  const [now, setNow] = useState(() => new Date());
+  // Hora do servidor: TV Box com relógio errado não mostra a hora errada.
+  const [now, setNow] = useState(() => serverNow());
   useEffect(() => {
-    const id = window.setInterval(() => setNow(new Date()), 5000);
+    const id = window.setInterval(() => setNow(serverNow()), 5000);
     return () => window.clearInterval(id);
   }, []);
   let text: string;

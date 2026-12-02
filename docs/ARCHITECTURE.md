@@ -92,6 +92,7 @@ Comandos remotos (`identify`, `reload`) seguem o mesmo caminho no tópico `scree
 ### Reprodução e programação
 
 - O manifesto traz a TV, a identidade da academia, **todas as regras que podem valer para a TV** e as playlists referenciadas.
+- A TV usa a hora do servidor, não a do aparelho (`src/player/runtime/clock.ts`): cada heartbeat traz `server_time`, e a diferença fica guardada no aparelho. TV Box com relógio errado segue a programação certa e mostra a hora certa.
 - A cada 15 s a TV resolve qual playlist vale agora (`src/domain/schedule.ts`): maior prioridade vence; empate, a regra específica da TV vence a regra de todas as TVs; depois a mais recente; sem regra, a playlist padrão da TV. Janelas que atravessam a meia-noite são suportadas.
 - A playlist é um roteiro de blocos. O sequenciador (`src/player/Sequencer.tsx`) percorre os blocos em ordem e, em cada um, escolhe o conteúdo da vez (`src/domain/rotation.ts`): o seguinte ao último exibido, ou sorteado sem repetir. A vez de cada bloco e o ponto em que cada vídeo parou ("continuar de onde parou") ficam no `localStorage` da TV (ADR-006).
 - O sequenciador monta o próximo slide invisível por baixo e só faz a transição quando ele avisa que está pronto. Nunca há tela preta entre itens.

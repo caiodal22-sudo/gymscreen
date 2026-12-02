@@ -42,14 +42,11 @@ export function PairingScreen({ secret, onPaired }: { secret: string; onPaired: 
     };
   }, [secret, attempt, onPaired]);
 
-  // Consulta o pareamento a cada 3 s
+  // Consulta o pareamento a cada 3 s. Quem decide se o código venceu é o
+  // servidor: o relógio do aparelho pode estar errado.
   useEffect(() => {
     if (state.kind !== "code") return;
     const id = window.setInterval(async () => {
-      if (Date.now() > state.expiresAt) {
-        setAttempt((a) => a + 1);
-        return;
-      }
       try {
         const st = await pairingStatus(secret);
         if (st.status === "paired") onPaired(st.screen_id);
