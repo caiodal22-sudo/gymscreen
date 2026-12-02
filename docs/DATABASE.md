@@ -70,6 +70,18 @@ Extras opcionais em qualquer tipo (`private.content_extras_are_valid`): `qr_url`
 
 A validação estrutural está em `private.content_data_is_valid` (check constraint). `play_full` só é aceito para vídeo e YouTube.
 
+### Fontes automáticas (migration 0008)
+
+| Tabela | Finalidade |
+| --- | --- |
+| `block_feeds` | Fonte que atualiza um bloco: `kind` (`youtube`, `instagram_posts`, `instagram_stories`, `instagram_athletes`), `config` (canal/playlist; perfis a excluir), `max_items`, `is_enabled`; `last_status`, `last_error`, `last_count` e `last_synced_at` só são escritos pela sincronização |
+| `gym_integrations` | Conta do Instagram conectada (sem token); a equipe lê |
+| `private.integration_tokens` | Token da Página do Facebook; fora da API, lido só pelas funções `feed_worker_*` (service_role) |
+
+`contents.feed_id` + `external_id` (únicos juntos) marcam o conteúdo criado por uma fonte; ele some junto com a fonte. `media_assets.origin = 'feed'` marca as cópias de mídia do Instagram, apagadas quando nenhum conteúdo as usa. O painel não consegue forjar nem apagar essas marcas (gatilho `protect_feed_columns`).
+
+Extras de `data` para molduras: `frame` (`instagram` ou `athlete`), `caption` (até 2200), `permalink` (https), `mentions` (até 20), `posted_at`, `account`, `story`.
+
 ### Roteiro em blocos
 
 Cada playlist é uma sequência de blocos. A TV toca os blocos em ordem e, em cada volta, mostra **um** conteúdo de cada bloco: o seguinte ao último exibido (`sequential`) ou um sorteado sem repetir o anterior (`shuffle`). A vez de cada bloco fica guardada no aparelho (ADR-006). Uma playlist comum é um roteiro em que cada bloco tem um conteúdo; a migration 0007 converteu os itens existentes assim.

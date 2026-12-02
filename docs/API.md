@@ -85,6 +85,24 @@ Até 500 eventos: `{ id (uuid do cliente), content_id, playlist_id, started_at, 
 | `admin_list_gyms()` | super admin | academias com uso |
 | `admin_update_gym_plan(p_gym_id, p_plan, p_max_screens, p_trial_ends_at)` | super admin | — |
 
+### Fontes automáticas
+
+| Função | Papel | Uso |
+| --- | --- | --- |
+| `disconnect_integration(p_gym_id, p_provider)` | admin | desconecta o Instagram e apaga o token |
+| `feed_worker_integration`, `feed_worker_save_integration`, `feed_worker_integration_error`, `feed_worker_create_content`, `feed_worker_orphan_media` | service_role | usadas só pelas edge functions |
+
+Edge functions (`/functions/v1/…`):
+
+| Função | Chamada | Quem |
+| --- | --- | --- |
+| `sync-feeds` | `{ feed_id }`: atualiza uma fonte agora | editor+ (JWT) |
+| `sync-feeds` | `{ action: "resolve_youtube", input }` devolve `{ config: { channel_id ou playlist_id, title, url } }` | logado |
+| `sync-feeds` | `{ mode: "cron" }` com cabeçalho `x-cron-secret` | agendamento |
+| `instagram-auth` | `{ action: "status" }` devolve `{ configured, redirect_uri }` | público |
+| `instagram-auth` | `{ action: "start", gym_id }` devolve `{ url }` do login da Meta | admin |
+| `instagram-auth` | `GET ?code&state` (retorno da Meta), volta para `/configuracoes?instagram=conectado` ou `=erro` | Meta |
+
 ## Realtime (broadcast público)
 
 | Tópico | Evento | Payload |

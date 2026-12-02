@@ -40,6 +40,10 @@ img = {"id": "m1", "gym_id": G, "kind": "image", "storage_path": f"{G}/promo.jpg
        "mime_type": "image/jpeg", "size_bytes": 246211, "width": 1920, "height": 1080, "duration_seconds": None, "created_at": iso(now - timedelta(hours=5))}
 vid = {"id": "m2", "gym_id": G, "kind": "video", "storage_path": f"{G}/clip.mp4", "thumbnail_path": f"{G}/promo.jpg", "original_name": "institucional-2026.mp4",
        "mime_type": "video/mp4", "size_bytes": 2142381, "width": 1280, "height": 720, "duration_seconds": 62, "created_at": iso(now - timedelta(days=1))}
+post_img = {"id": "m3", "gym_id": G, "kind": "image", "storage_path": f"{G}/feeds/f2/post.jpg", "thumbnail_path": None, "original_name": "instagram-1.jpg",
+            "mime_type": "image/jpeg", "size_bytes": 180000, "width": None, "height": None, "duration_seconds": None, "created_at": iso(now)}
+reel_vid = {"id": "m4", "gym_id": G, "kind": "video", "storage_path": f"{G}/feeds/f2/reel.mp4", "thumbnail_path": None, "original_name": "instagram-2.mp4",
+            "mime_type": "video/mp4", "size_bytes": 900000, "width": None, "height": None, "duration_seconds": 8, "created_at": iso(now)}
 
 
 def content(cid, type_, title, data=None, media=None, duration=15, play_full=False, active=True, starts=None, ends=None, usage=1, age_h=1):
@@ -62,15 +66,26 @@ contents = [
     content("c10", "image", "Parceiro: clínica de estética", {"qr_url": "https://exemplo.com.br/parceiro", "qr_label": "Cupom para alunos"}, media=img, duration=10, age_h=1),
     content("c11", "video", "Treino na unidade Campinas", {"muted": True, "credit": "@muscleworldct"}, media=vid, duration=10, age_h=1),
     content("c12", "announcement", "Desafio Momento Selfie", {"headline": "Desafio Momento Selfie", "body": "Tire uma foto no espelho da academia e marque a gente nos stories."}, duration=10, age_h=1),
+    dict(content("c14", "image", "Treino de costas com a equipe", {"frame": "instagram", "account": "@forcatotal", "credit": "@forcatotal",
+         "caption": "Treino de costas com a equipe toda hoje cedo. Quem vem amanhã?\n\n#forcatotal #treino", "permalink": "https://www.instagram.com/p/x1/",
+         "posted_at": iso(now - timedelta(hours=3)), "mentions": []}, media=post_img, duration=10), feed_id="f3"),
+    dict(content("c15", "video", "Atleta @elizaburatoo", {"frame": "athlete", "account": "@forcatotal", "credit": "@elizaburatoo", "muted": True,
+         "caption": "Preparação para o campeonato com @elizaburatoo e @ocarlamarombaofc", "permalink": "https://www.instagram.com/reel/x2/",
+         "posted_at": iso(now - timedelta(days=1)), "mentions": ["@elizaburatoo", "@ocarlamarombaofc"]}, media=reel_vid, duration=10), feed_id="f2"),
     content("c13", "announcement", "Professores e equipamentos", {"headline": "Dúvida na execução? Chame um professor.", "body": "Devolva anilhas e halteres ao lugar depois de usar."}, duration=10, age_h=1),
 ]
 by_id = {c["id"]: c for c in contents}
 
 
-def block(pid, n, links, title=None, source="mixed", duration=None, purpose=None, rotation="sequential", resume=False, handle=None, enabled=True):
+def feed(fid, bid, kind, config=None, status="ok", error=None, count=3, minutes=12):
+    return {"id": fid, "gym_id": G, "item_id": bid, "kind": kind, "config": config or {}, "max_items": 10, "is_enabled": True,
+            "last_synced_at": iso(now - timedelta(minutes=minutes)), "last_status": status, "last_error": error, "last_count": count, "created_at": iso(now)}
+
+
+def block(pid, n, links, title=None, source="mixed", duration=None, purpose=None, rotation="sequential", resume=False, handle=None, enabled=True, feeds=None):
     bid = f"{pid}-b{n}"
     return {"id": bid, "gym_id": G, "playlist_id": pid, "position": n, "duration_seconds": duration, "is_enabled": enabled, "created_at": iso(now),
-            "title": title, "purpose": purpose, "source": source, "source_handle": handle, "rotation": rotation, "resume": resume,
+            "title": title, "purpose": purpose, "source": source, "source_handle": handle, "rotation": rotation, "resume": resume, "feeds": feeds or [],
             "contents": [{"id": f"{bid}-l{k}", "gym_id": G, "item_id": bid, "content_id": cid, "position": k, "is_enabled": True, "created_at": iso(now),
                           "content": {key: v for key, v in by_id[cid].items() if key != "usage"}} for k, cid in enumerate(links)]}
 
@@ -80,7 +95,8 @@ def simple(pid, specs):
 
 
 roteiro = [
-    block(P1, 0, ["c1", "c9"], "Vídeo motivacional", "youtube", 10, "Motivação e inspiração", resume=True),
+    block(P1, 0, ["c1", "c9"], "Vídeo motivacional", "youtube", 10, "Motivação e inspiração", resume=True,
+          feeds=[feed("f1", f"{P1}-b0", "youtube", {"channel_id": "UCabcdefghijklmnopqrstuv", "title": "JayCutlerTV", "exclude_shorts": True}, count=2)]),
     block(P1, 1, ["c10"], "Propaganda Instituto Lappidare", "ad", 10, "Divulgação comercial com QR Code"),
     block(P1, 2, ["c11"], "Vídeos de outras unidades", "instagram", 10, "Divulgação da rede e integração das unidades", resume=True, handle="@muscleworldct"),
     block(P1, 3, ["c2"], "Propaganda Restaurante", "ad", 10, "Divulgação de restaurante e promoção"),
@@ -88,7 +104,11 @@ roteiro = [
     block(P1, 5, ["c12"], "Desafio Momento Selfie", "announcement", 10, "Engajamento dos alunos"),
     block(P1, 6, ["c7", "c5"], "Comunicado institucional", "announcement", 10, "Informações e serviços da academia"),
     block(P1, 7, ["c1", "c9"], "Vídeo fitness", "youtube", 10, "Entretenimento e motivação", rotation="shuffle", resume=True),
-    block(P1, 8, ["c3", "c6"], "Competidores e atletas", "media", 10, "Reconhecimento e divulgação dos alunos"),
+    block(P1, 8, ["c15", "c3"], "Competidores e atletas", "media", 10, "Reconhecimento e divulgação dos alunos",
+          feeds=[feed("f2", f"{P1}-b8", "instagram_athletes", {"exclude": ["fulano"]}, status="error",
+                      error="A conexão com o Instagram perdeu a validade. Conecte de novo em Configurações.")]),
+    block(P1, 10, ["c14"], "Instagram da academia", "instagram", 10, "Posts e reels publicados pela academia",
+          feeds=[feed("f3", f"{P1}-b10", "instagram_posts", count=1, minutes=40), feed("f4", f"{P1}-b10", "instagram_stories", status="pending", count=None)]),
     block(P1, 9, ["c13"], "Professores e equipamentos", "announcement", 10, "Orientação e segurança dos alunos"),
 ]
 
@@ -132,6 +152,7 @@ members = [
 invites = [{"id": "i1", "gym_id": G, "email": "carla@forcatotal.com.br", "role": "admin", "token": "abc", "expires_at": iso(now + timedelta(days=6)), "accepted_at": None, "created_at": iso(now)}]
 
 TABLES = {
+    "gym_integrations": [],
     "profiles": [profile], "screens": screens, "contents": contents, "media_assets": [dict(img, usage=[{"count": 1}]), dict(vid, usage=[{"count": 1}])],
     "playlists": playlists, "schedules": schedules, "gym_invites": invites,
 }
@@ -160,9 +181,14 @@ def handle(route):
 
     if req.method == "OPTIONS":
         return route.fulfill(status=204, headers={"access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*"})
+    if path.startswith("/functions/v1/"):
+        fn = path.rsplit("/", 1)[-1]
+        if fn == "instagram-auth":
+            return ok({"configured": False, "redirect_uri": f"{API}/functions/v1/instagram-auth"})
+        return ok({"ok": True, "added": 2, "removed": 0, "total": 2})
     if path.startswith("/storage/v1/object/public/media/"):
         name = path.rsplit("/", 1)[-1]
-        f = MEDIA / ("promo.jpg" if name.endswith(".jpg") else "clip.mp4")
+        f = MEDIA / (name if name in ("post.jpg", "reel.mp4") else ("promo.jpg" if name.endswith(".jpg") else "clip.mp4"))
         return route.fulfill(status=200, body=f.read_bytes(), content_type="image/jpeg" if f.suffix == ".jpg" else "video/mp4")
     if path == "/auth/v1/user":
         return ok(user)
@@ -266,6 +292,23 @@ with sync_playwright() as p:
     d.screenshot(path=str(OUT / "10c-bloco-propaganda.png"))
     d.keyboard.press("Escape")
     time.sleep(0.4)
+    d.get_by_role("button", name=re.compile("^Competidores e atletas")).first.click()
+    d.wait_for_selector("text=Atualização automática")
+    time.sleep(0.8)
+    d.screenshot(path=str(OUT / "10f-bloco-atletas-automatico.png"))
+    d.get_by_role("button", name="Seguir canal do YouTube").click()
+    time.sleep(0.4)
+    d.get_by_label("Link do canal ou da playlist").fill("youtube.com/@JayCutlerTV")
+    d.screenshot(path=str(OUT / "10g-seguir-youtube.png"))
+    d.keyboard.press("Escape")
+    time.sleep(0.4)
+    d.get_by_role("button", name=re.compile("^Instagram da academia")).first.click()
+    d.wait_for_selector("text=Instagram: stories")
+    d.get_by_role("button", name="Seguir o Instagram").click()
+    time.sleep(0.5)
+    d.screenshot(path=str(OUT / "10h-bloco-instagram-automatico.png"))
+    d.keyboard.press("Escape")
+    time.sleep(0.4)
     d.get_by_role("button", name=re.compile("^Vídeos de outras unidades")).first.click()
     d.wait_for_selector("text=Perfil do Instagram")
     time.sleep(0.6)
@@ -288,6 +331,17 @@ with sync_playwright() as p:
     d.screenshot(path=str(OUT / "11-previa-playlist.png"))
     d.keyboard.press("Escape")
     shot(d, "11b-conteudos", "/conteudos")
+    d.get_by_role("button", name="Editar Atleta @elizaburatoo").first.click()
+    d.wait_for_selector("text=Crédito na tela (opcional)")
+    time.sleep(2.5)
+    d.screenshot(path=str(OUT / "11d-previa-atleta.png"))
+    d.keyboard.press("Escape")
+    time.sleep(0.4)
+    d.get_by_role("button", name="Editar Treino de costas com a equipe").first.click()
+    d.wait_for_selector("text=Crédito na tela (opcional)")
+    time.sleep(2)
+    d.screenshot(path=str(OUT / "11e-previa-instagram.png"))
+    d.keyboard.press("Escape")
     d.get_by_role("button", name="Editar Parceiro: clínica de estética").first.click()
     d.wait_for_selector("text=QR Code no canto (opcional)")
     time.sleep(1.5)
@@ -302,6 +356,9 @@ with sync_playwright() as p:
     d.get_by_role("tab", name="Equipe").click()
     time.sleep(0.8)
     d.screenshot(path=str(OUT / "15-equipe.png"), full_page=True)
+    d.get_by_role("tab", name="Contas conectadas").click()
+    time.sleep(0.8)
+    d.screenshot(path=str(OUT / "15b-contas-conectadas.png"))
     shot(d, "16-instagram", "/instagram")
 
     m = new_page({"width": 390, "height": 844})

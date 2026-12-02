@@ -1,3 +1,4 @@
+import { FramedSlide } from "./FramedSlide";
 import { ImageSlide } from "./ImageSlide";
 import { SlideExtras } from "./SlideExtras";
 import { AnnouncementSlide, PromotionSlide, QrSlide, QuoteSlide } from "./TextSlides";
@@ -14,7 +15,12 @@ export function Slide(props: SlideProps) {
   );
 }
 
+export function isFramed(item: SlideProps["item"]): boolean {
+  return (item.type === "image" || item.type === "video") && (item.data.frame === "instagram" || item.data.frame === "athlete");
+}
+
 function SlideBody(props: SlideProps) {
+  if (isFramed(props.item)) return <FramedSlide {...props} />;
   switch (props.item.type) {
     case "image":
       return <ImageSlide {...props} />;

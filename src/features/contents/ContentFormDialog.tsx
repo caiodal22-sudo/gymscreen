@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { normalizeHandle } from "@/domain/blocks";
+import { preservedData } from "@/domain/content-data";
 import { CONTENT_TYPE_ORDER, CONTENT_TYPES } from "@/domain/content-types";
 import type { BlockSource, Content, ContentType, MediaAsset } from "@/domain/types";
 import { errorMessage } from "@/lib/errors";
@@ -93,7 +94,7 @@ function initialState(type: ContentType, content?: Content | null, block?: Targe
 
 type Errors = Partial<Record<keyof FormState, string>>;
 
-function buildPayload(f: FormState): { payload: Record<string, unknown>; errors: Errors } {
+function buildPayload(f: FormState, keep: Record<string, unknown> = {}): { payload: Record<string, unknown>; errors: Errors } {
   const errors: Errors = {};
   let data: Record<string, unknown> = {};
   let title = f.title.trim();
@@ -161,7 +162,7 @@ function buildPayload(f: FormState): { payload: Record<string, unknown>; errors:
     payload: {
       type: f.type,
       title: title.slice(0, 160),
-      data: JSON.parse(JSON.stringify(data)),
+      data: JSON.parse(JSON.stringify({ ...keep, ...data })),
       media_id: f.type === "image" || f.type === "video" || f.type === "announcement" || f.type === "promotion" ? (f.media?.id ?? null) : null,
       duration_seconds: Number.isFinite(duration) && duration >= 3 ? Math.min(7200, Math.round(duration)) : CONTENT_TYPES[f.type].defaultDuration,
       play_full: (f.type === "video" || f.type === "youtube") && f.playFull,
@@ -244,9 +245,10 @@ export function ContentFormDialog({
   });
 
   const brand = useMemo(() => brandFromGym(gym), [gym]);
+  const keep = useMemo(() => (content && form?.type === content.type ? preservedData(content.type, content.data) : {}), [content, form?.type]);
   const previewItem = useMemo(() => {
     if (!form) return null;
-    const { payload } = buildPayload(form);
+    const { payload } = buildPayload(form, keep);
     if (form.type === "youtube" && !(payload.data as { video_id?: string }).video_id) return null;
     if ((form.type === "image" || form.type === "video") && !form.media) return null;
     return contentToPlayable({
@@ -257,11 +259,11 @@ export function ContentFormDialog({
       ...(payload as Omit<Content, "id" | "gym_id" | "created_at" | "updated_at" | "media">),
       media: form.media,
     } as Content);
-  }, [form, content, gym.id]);
+  }, [form, content, gym.id, keep]);
 
   const submit = () => {
     if (!form) return;
-    const { payload, errors } = buildPayload(form);
+    const { payload, errors } = buildPayload(form, keep);
     setErrors(errors);
     if (Object.keys(errors).length === 0) save.mutate(payload);
   };

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.0 — 02/12/2026 (fontes automáticas)
+
+### Adicionado
+- Blocos que se atualizam sozinhos: canal ou playlist do YouTube, e o Instagram da academia (posts e reels, stories, atletas citados na legenda)
+- Molduras para conteúdo de redes sociais: post do Instagram (@conta, legenda, há quanto tempo, QR do post) e destaque de atleta
+- Configurações → Contas conectadas: conectar e desconectar o Instagram (Login do Facebook para Empresas)
+- Edge functions `sync-feeds` e `instagram-auth`, agendamento a cada 10 min, migration 0008, ADR-007, docs/INSTAGRAM.md
+
+### Corrigido
+- Editar um conteúdo no formulário não apaga mais dados que o formulário não mostra (moldura, legenda e link de posts do Instagram)
+- A sincronização (service_role) tem permissão nas funções de validação usadas pelos conteúdos
+
 ## 0.2.1 — 02/12/2026
 
 ### Corrigido

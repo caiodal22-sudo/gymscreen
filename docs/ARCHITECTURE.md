@@ -97,6 +97,14 @@ Comandos remotos (`identify`, `reload`) seguem o mesmo caminho no tópico `scree
 - A playlist é um roteiro de blocos. O sequenciador (`src/player/Sequencer.tsx`) percorre os blocos em ordem e, em cada um, escolhe o conteúdo da vez (`src/domain/rotation.ts`): o seguinte ao último exibido, ou sorteado sem repetir. A vez de cada bloco e o ponto em que cada vídeo parou ("continuar de onde parou") ficam no `localStorage` da TV (ADR-006).
 - O sequenciador monta o próximo slide invisível por baixo e só faz a transição quando ele avisa que está pronto. Nunca há tela preta entre itens.
 - QR Code e crédito "@perfil" opcionais aparecem sobre imagem, vídeo e YouTube, nos cantos de cima (os de baixo são do logo e do relógio).
+- Fotos e vídeos com `data.frame` (`instagram` ou `athlete`) tocam numa moldura própria (`FramedSlide`): mídia vertical num cartão com a proporção real, @conta, legenda sem hashtags, há quanto tempo foi publicado e QR Code para o post; a variante de atleta destaca o @ num painel na cor da academia.
+
+### Fontes automáticas
+
+- Um bloco pode seguir fontes (`block_feeds`). A edge function `sync-feeds` roda a cada 10 min (pg_cron) e no botão "Atualizar agora". O motor (`supabase/functions/_shared/sync-engine.ts`) não depende de Deno nem do supabase-js e é testado contra o Postgres local.
+- YouTube: feed público de canal ou playlist (sem chave de API; canal sem Shorts usa a playlist `UULF…`); cada vídeo novo passa pelo oEmbed para confirmar que pode ser incorporado.
+- Instagram: Login do Facebook para Empresas (conta profissional ligada a uma Página). A mídia é copiada para o Storage da academia porque as URLs da Meta expiram. Stories ganham `ends_at` igual à publicação + 24 h. Atletas são os @ citados na legenda dos posts da academia (a API não devolve quem foi marcado na foto).
+- Cada item vira um conteúdo comum no fim do bloco; a seleção mantém os N mais novos e remove os que saíram da fonte. Falha de leitura não apaga nada.
 - Itens que falham (arquivo indisponível, YouTube bloqueado, tempo esgotado) são pulados. Se todos falharem, a TV mostra marca e relógio e tenta de novo em 15 s.
 - O painel usa o mesmo sequenciador e os mesmos slides para a prévia, então o que se vê no painel é o que a TV mostra.
 

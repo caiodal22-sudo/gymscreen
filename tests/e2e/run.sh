@@ -20,6 +20,10 @@ ffmpeg -loglevel error -y -f lavfi -i "testsrc2=size=1280x720:rate=30:duration=6
   -c:v libx264 -pix_fmt yuv420p -movflags +faststart "$WORK/media/_src/clip.mp4"
 ffmpeg -loglevel error -y -f lavfi -i "testsrc2=size=1280x720:rate=30:duration=15" \
   -c:v libx264 -pix_fmt yuv420p -movflags +faststart "$WORK/media/_src/long.mp4"
+# Mídia vertical, como posts e reels do Instagram
+ffmpeg -loglevel error -y -f lavfi -i "testsrc2=size=1080x1350" -frames:v 1 "$WORK/media/_src/post.jpg"
+ffmpeg -loglevel error -y -f lavfi -i "testsrc2=size=720x1280:rate=30:duration=8" \
+  -c:v libx264 -pix_fmt yuv420p -movflags +faststart "$WORK/media/_src/reel.mp4"
 
 VITE_SUPABASE_URL=http://localhost:8787 VITE_SUPABASE_ANON_KEY=e2e npx vite build --outDir "$WORK/dist" --emptyOutDir
 VITE_SUPABASE_URL=https://demo.supabase.co VITE_SUPABASE_ANON_KEY=demo npx vite build --outDir "$WORK/dist-admin" --emptyOutDir

@@ -14,6 +14,8 @@ export function hasCornerQr(item: PlayableItem): boolean {
  * contas). Os cantos de baixo ficam para o logo e o relógio.
  */
 export function SlideExtras({ item }: { item: PlayableItem }) {
+  // Molduras de redes sociais já mostram o @ e o QR do post.
+  if (item.data.frame === "instagram" || item.data.frame === "athlete") return null;
   const qr = hasCornerQr(item) ? String(item.data.qr_url) : null;
   const credit = MEDIA_TYPES.has(item.type) ? item.credit?.trim() : null;
   if (!qr && !credit) return null;

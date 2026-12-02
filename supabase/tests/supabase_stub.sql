@@ -26,6 +26,9 @@ create schema if not exists extensions;
 create schema if not exists realtime;
 
 grant usage on schema public, auth, storage, extensions to anon, authenticated, service_role;
+-- Como no Supabase: service_role acessa todas as tabelas do schema public.
+alter default privileges in schema public grant all on tables to service_role;
+alter default privileges in schema public grant all on sequences to service_role;
 
 create table auth.users (
   id uuid primary key default gen_random_uuid(),

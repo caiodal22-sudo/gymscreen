@@ -32,7 +32,7 @@ import { PlaylistPreviewDialog } from "./PlaylistPreviewDialog";
 import { useRoteiroMutations } from "./useRoteiro";
 
 function rotationNote(block: PlaylistItem, live: number): string {
-  if (live === 0) return "Vazio: a TV pula este bloco";
+  if (live === 0) return block.feeds?.some((f) => f.is_enabled) ? "Aguardando a fonte automática" : "Vazio: a TV pula este bloco";
   if (live === 1) return "1 item";
   const order = block.rotation === "shuffle" ? "sorteado a cada volta" : "um por volta";
   return `${live} itens, ${order}`;
@@ -93,6 +93,7 @@ function BlockRow({
           <span className={cn("mt-0.5 block text-[12.5px]", empty ? "text-accent" : "text-subtle-foreground")}>
             {rotationNote(block, live.length)}
             {!empty && block.resume && live.some((c) => c.type === "video" || c.type === "youtube") ? ", vídeos continuam de onde pararam" : ""}
+            {block.feeds?.some((f) => f.is_enabled) ? ", atualiza sozinho" : ""}
           </span>
         </span>
         <span className="hidden shrink-0 gap-1.5 md:flex" aria-hidden>

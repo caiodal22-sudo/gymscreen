@@ -23,7 +23,7 @@ export interface TestUser {
   email: string;
 }
 
-export type Actor = TestUser | "anon";
+export type Actor = TestUser | "anon" | "service_role";
 
 export interface TestDb {
   client: pg.Client;
@@ -75,10 +75,10 @@ export async function createTestDb(options: { stopBefore?: string } = {}): Promi
   };
 
   const as: TestDb["as"] = async (actor, text, params) => {
-    const role = actor === "anon" ? "anon" : "authenticated";
+    const role = actor === "anon" || actor === "service_role" ? actor : "authenticated";
     const claims =
-      actor === "anon"
-        ? { role: "anon" }
+      actor === "anon" || actor === "service_role"
+        ? { role: actor }
         : { sub: actor.id, email: actor.email, role: "authenticated" };
     await client.query("begin");
     try {

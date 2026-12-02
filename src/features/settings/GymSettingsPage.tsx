@@ -18,6 +18,7 @@ import { BRAZIL_TIMEZONES } from "@/lib/timezones";
 import { uuid } from "@/lib/utils";
 import { readableTextOn } from "@/lib/color";
 import { useCurrentGym } from "../gym/GymProvider";
+import { InstagramSection } from "./InstagramSection";
 import { TeamSection } from "./TeamSection";
 
 const SWATCHES = ["#F2B705", "#E8452C", "#1F6FEB", "#12A150", "#7C3AED", "#EC4899", "#0EA5E9", "#F97316", "#ECEBE7"];
@@ -211,17 +212,26 @@ function GymForm() {
 export function GymSettingsPage() {
   return (
     <>
-      <PageHeader title="Configurações" description="Dados da academia, identidade visual nas TVs e equipe." />
-      <Tabs defaultValue="academia">
+      <PageHeader title="Configurações" description="Dados da academia, identidade visual nas TVs, equipe e contas conectadas." />
+      <Tabs
+        defaultValue={(() => {
+          const q = new URLSearchParams(window.location.search);
+          return q.has("instagram") || q.get("aba") === "contas" ? "contas" : "academia";
+        })()}
+      >
         <TabsList>
           <TabsTrigger value="academia">Academia</TabsTrigger>
           <TabsTrigger value="equipe">Equipe</TabsTrigger>
+          <TabsTrigger value="contas">Contas conectadas</TabsTrigger>
         </TabsList>
         <TabsContent value="academia">
           <GymForm />
         </TabsContent>
         <TabsContent value="equipe">
           <TeamSection />
+        </TabsContent>
+        <TabsContent value="contas">
+          <InstagramSection />
         </TabsContent>
       </Tabs>
     </>

@@ -155,12 +155,13 @@ with sync_playwright() as p:
     # 6b. Roteiro em blocos
     rotation_seen, resume_starts = [], []
     last_rot, in_resume, overlay_ok = None, False, False
+    framed = {"instagram": False, "athlete": False}
 
     def advanced(starts):
         return any(b >= 2.5 and abs(b - (a + 4)) <= 1.6 for a, b in zip(starts, starts[1:]))
 
-    end = time.time() + 170
-    while time.time() < end and not (len(rotation_seen) >= 3 and advanced(resume_starts) and overlay_ok):
+    end = time.time() + 230
+    while time.time() < end and not (len(rotation_seen) >= 3 and advanced(resume_starts) and overlay_ok and all(framed.values())):
         state = page.evaluate(
             """() => {
               const shown = [...document.querySelectorAll('[aria-hidden="false"]')];
@@ -169,6 +170,14 @@ with sync_playwright() as p:
               return { text, t: long ? long.currentTime : null };
             }"""
         )
+        if not framed["instagram"] and "@musclefitindaiatuba" in state["text"] and "Ver no Instagram" in state["text"] and "Treino de costas" in state["text"]:
+            framed["instagram"] = True
+            time.sleep(0.8)
+            page.screenshot(path=str(out / "02c-moldura-instagram.png"))
+        if not framed["athlete"] and "@elizaburatoo" in state["text"] and "Siga e apoie no Instagram" in state["text"]:
+            framed["athlete"] = True
+            time.sleep(0.8)
+            page.screenshot(path=str(out / "02d-moldura-atleta.png"))
         m = re.search(r"Rodízio ([ABC])", state["text"])
         letter = m.group(1) if m else None
         if letter and letter != last_rot:
@@ -189,6 +198,8 @@ with sync_playwright() as p:
     check("bloco com rodízio mostra um item diferente por volta, em ordem", len(rotation_seen) >= 3 and cyclic, " → ".join(rotation_seen))
     check("vídeo do bloco continua de onde parou na volta seguinte", advanced(resume_starts), f"inícios: {resume_starts} s")
     check("QR Code e crédito @perfil aparecem sobre o vídeo", overlay_ok)
+    check("post do Instagram aparece na moldura, com conta, legenda e QR do post", framed["instagram"])
+    check("reel de atleta aparece na moldura de atleta, com o @ em destaque", framed["athlete"])
     stored = json.loads(page.evaluate("() => localStorage.getItem('gymscreen.rotation') || '{}'"))
     check("vez do rodízio fica guardada no aparelho", seed["resumeContent"] in stored.get("offsets", {}) or any(v in seed["rotationIds"] for v in stored.get("blocks", {}).values()), json.dumps(stored)[:160])
 

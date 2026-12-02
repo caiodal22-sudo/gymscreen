@@ -163,6 +163,9 @@ export interface Content {
   created_at: string;
   updated_at: string;
   media?: MediaAsset | null;
+  /** Criado por uma fonte automática (não apagar à mão: desligar no bloco). */
+  feed_id?: string | null;
+  external_published_at?: string | null;
 }
 
 export interface Playlist {
@@ -172,6 +175,46 @@ export interface Playlist {
   description: string | null;
   created_at: string;
   updated_at: string;
+}
+
+export type FeedKind = "youtube" | "instagram_posts" | "instagram_stories" | "instagram_athletes";
+
+/** Fonte automática de um bloco: atualizada pela sincronização no servidor. */
+export interface BlockFeed {
+  id: string;
+  gym_id: string;
+  item_id: string;
+  kind: FeedKind;
+  config: {
+    channel_id?: string;
+    playlist_id?: string;
+    title?: string;
+    url?: string;
+    exclude_shorts?: boolean;
+    include?: string[];
+    exclude?: string[];
+    reels?: boolean;
+    photos?: boolean;
+  };
+  max_items: number;
+  is_enabled: boolean;
+  last_synced_at: string | null;
+  last_status: "pending" | "ok" | "error";
+  last_error: string | null;
+  last_count: number | null;
+  created_at: string;
+}
+
+export interface GymIntegration {
+  gym_id: string;
+  provider: "instagram";
+  status: "connected" | "error";
+  account_id: string;
+  account_username: string | null;
+  account_name: string | null;
+  page_name: string | null;
+  connected_at: string;
+  last_error: string | null;
 }
 
 /** De onde vem o conteúdo de um bloco (guia o painel; não restringe tipos). */
@@ -210,6 +253,7 @@ export interface PlaylistItem {
   rotation: BlockRotation;
   resume: boolean;
   contents: PlaylistItemContent[];
+  feeds?: BlockFeed[];
 }
 
 export interface Schedule {

@@ -8,10 +8,14 @@ Login, cadastro de academias, equipe com papéis e convites, TVs com pareamento 
 
 Playlists em blocos com rodízio (um item por volta, em ordem ou sorteado), modelo pronto de 10 blocos, adição rápida por fonte (link do YouTube com segundo inicial, envio de arquivos, comunicado, propaganda com QR Code), vídeos que continuam de onde pararam, QR Code e crédito "@perfil" na tela.
 
+## Etapa 1.2 — Fontes automáticas (implementada em 02/12/2026)
+
+Blocos que seguem canal ou playlist do YouTube e o Instagram da academia (posts e reels, stories, atletas citados), molduras de Instagram e de atleta, conexão do Instagram em Configurações, relógio da TV pela hora do servidor.
+
 ## Etapa 2 — Piloto e conteúdo
 
 - Homologação com uma academia real (docs/DEPLOYMENT.md §4)
-- Instagram pela API oficial da Meta: bloco do Instagram puxa sozinho os posts de um @perfil profissional (Business Discovery, que exige o Instagram da academia como conta profissional ligada a uma Página do Facebook e um app da Meta), copiando a mídia para o Storage porque as URLs da Meta expiram; renovação de token
+- Instagram: análise do app na Meta (Acesso avançado) para atender academias que não têm papel no app; posts de atletas que marcam a academia (`/tags`, com lista de perfis autorizados); webhooks para stories em tempo real
 - Horários de aulas (grade semanal editável → slide)
 - Templates com a identidade da academia (variações visuais de comunicado e promoção)
 - Alerta de TV offline (e-mail/WhatsApp) e log de auditoria

@@ -6,6 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import type {
   Content,
   DashboardStats,
+  GymIntegration,
   MediaAsset,
   Playlist,
   PlaylistItem,
@@ -72,7 +73,7 @@ export const BLOCK_CONTENTS_SELECT =
   "id, gym_id, item_id, content_id, position, is_enabled, created_at, content:contents(*, media:media_assets(*))";
 
 /** Blocos do roteiro com seus conteúdos. */
-export const PLAYLIST_ITEMS_SELECT = `id, gym_id, playlist_id, position, duration_seconds, is_enabled, created_at, title, purpose, source, source_handle, rotation, resume, contents:playlist_item_contents(${BLOCK_CONTENTS_SELECT})`;
+export const PLAYLIST_ITEMS_SELECT = `id, gym_id, playlist_id, position, duration_seconds, is_enabled, created_at, title, purpose, source, source_handle, rotation, resume, contents:playlist_item_contents(${BLOCK_CONTENTS_SELECT}), feeds:block_feeds(*)`;
 
 export type PlaylistWithItems = Playlist & { items: PlaylistItem[] };
 
@@ -140,4 +141,34 @@ export function useDashboardStats(gymId: string) {
 
 export function usageCount(row: { usage?: { count: number }[] }): number {
   return row.usage?.[0]?.count ?? 0;
+}
+
+export function useInstagramIntegration(gymId: string) {
+  return useQuery({
+    queryKey: ["integration", gymId, "instagram"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("gym_integrations")
+        .select("*")
+        .eq("gym_id", gymId)
+        .eq("provider", "instagram")
+        .maybeSingle();
+      if (error) throw error;
+      return (data as GymIntegration | null) ?? null;
+    },
+  });
+}
+
+/** O servidor tem o app da Meta configurado? */
+export function useInstagramAvailability() {
+  return useQuery({
+    queryKey: ["integration", "instagram", "status"],
+    staleTime: 5 * 60_000,
+    queryFn: async () => {
+      const { data, error } = await supabase.functions.invoke("instagram-auth", { body: { action: "status" } });
+      if (error) return { configured: false, reachable: false, redirect_uri: null as string | null };
+      const d = data as { configured: boolean; redirect_uri: string };
+      return { configured: d.configured, reachable: true, redirect_uri: d.redirect_uri };
+    },
+  });
 }

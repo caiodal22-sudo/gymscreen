@@ -32,6 +32,7 @@ import { formatClock, parseClock } from "@/lib/format";
 import { parseYoutube, youtubeThumbnail } from "@/lib/youtube";
 import { cn } from "@/lib/utils";
 import { ContentFormDialog, type TargetBlock } from "../contents/ContentFormDialog";
+import { BlockFeeds } from "./BlockFeeds";
 import { MediaThumb } from "../media/MediaLibraryPage";
 import { fetchYoutubeTitle, useBlockUploader, useRoteiroMutations, type BlockPatch } from "./useRoteiro";
 
@@ -119,6 +120,11 @@ function SortableLink({
         </button>
         <p className="flex flex-wrap items-center gap-x-1.5 text-[12px] text-muted-foreground">
           <span>{CONTENT_TYPES[content.type].label}</span>
+          {content.feed_id && (
+            <Badge variant="default" className="px-1.5 py-0">
+              Automático
+            </Badge>
+          )}
           {extras.length > 0 && <span className="truncate">· {extras.join(" · ")}</span>}
           {status !== "live" && (
             <Badge variant={status === "scheduled" ? "warning" : "muted"} className="px-1">
@@ -128,9 +134,14 @@ function SortableLink({
         </p>
       </div>
       <Switch checked={link.is_enabled} onCheckedChange={onToggle} aria-label={link.is_enabled ? `Pular ${content.title}` : `Incluir ${content.title}`} />
-      <Button variant="ghost" size="icon-sm" onClick={onRemove} aria-label={`Tirar ${content.title} do bloco`}>
-        <Trash2 />
-      </Button>
+      {/* Item automático volta na próxima atualização; para tirar, desligue. */}
+      {content.feed_id ? (
+        <span className="size-7 shrink-0" aria-hidden />
+      ) : (
+        <Button variant="ghost" size="icon-sm" onClick={onRemove} aria-label={`Tirar ${content.title} do bloco`}>
+          <Trash2 />
+        </Button>
+      )}
     </li>
   );
 }
@@ -601,6 +612,8 @@ export function BlockSheet({
                 </label>
               )}
             </section>
+
+            <BlockFeeds block={block} gymId={gymId} onChanged={m.refresh} />
 
             <section className="px-5 py-5" aria-labelledby="block-items-title">
               <div className="mb-3 flex items-baseline justify-between gap-3">

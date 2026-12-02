@@ -21,6 +21,8 @@ Os testes de banco criam um banco descartável, aplicam `supabase/tests/supabase
 
 **Unitários (54)**: resolução da programação (fusos, janelas que viram a noite, prioridade, empate TV × geral, períodos), linha do tempo do dia, durações e validade de conteúdo, leitura de links do YouTube, rodízio dos blocos (ordem, sorteio sem repetir, conteúdos fora do ar, reordenação), "continuar de onde parou", duração do roteiro, leitura do manifesto (inclusive o formato antigo guardado na TV), @perfil.
 
+**Fontes automáticas**: lógica pura (links do YouTube, feed Atom, @ citados, seleção de posts/reels/stories/atletas, plano de sincronização; 13 unitários), "state" assinado do OAuth (2), textos das molduras (5), dados preservados no formulário (2). Motor de sincronização contra o Postgres real com respostas gravadas do YouTube e do Instagram (10): só entra o que incorpora e é horizontal, limite de itens, falha não apaga, atletas com moldura e arquivo copiado, post apagado sai e o arquivo é limpo, story vence em 24 h, token revogado marca a conexão. Permissões das fontes e da conexão (10).
+
 **Banco (45)**, contra Postgres 16 real:
 - cadastro cria perfil; onboarding cria academia, proprietário e playlist; slug único; fuso inválido rejeitado
 - ninguém vira super admin nem altera o próprio plano
@@ -45,7 +47,7 @@ Os testes de banco criam um banco descartável, aplicam `supabase/tests/supabase
 - funções de super admin
 
 **E2E do player (18 verificações)**, Chrome real + funções reais no Postgres via `tests/e2e/harness.mjs`:
-código na TV → pareamento → TV sai da tela de código sozinha → toca promoção, imagem, frase, vídeo até o fim, QR Code e comunicado → heartbeat grava status → comando "identificar" aparece → edição chega à TV e o texto novo aparece → exibições gravadas → YouTube indisponível é pulado → **bloco com rodízio mostra um item diferente por volta, em ordem** → **vídeo em trechos continua de onde parou na volta seguinte** → QR Code e @perfil sobre o vídeo → vez do rodízio guardada no aparelho → mídias em cache → indicador discreto sem internet → **recarregada sem internet, a TV abre do cache e continua tocando** → sem erros de JavaScript.
+(desde 0.3.0, 20 verificações: inclui post do Instagram e reel de atleta nas molduras) código na TV → pareamento → TV sai da tela de código sozinha → toca promoção, imagem, frase, vídeo até o fim, QR Code e comunicado → heartbeat grava status → comando "identificar" aparece → edição chega à TV e o texto novo aparece → exibições gravadas → YouTube indisponível é pulado → **bloco com rodízio mostra um item diferente por volta, em ordem** → **vídeo em trechos continua de onde parou na volta seguinte** → QR Code e @perfil sobre o vídeo → vez do rodízio guardada no aparelho → mídias em cache → indicador discreto sem internet → **recarregada sem internet, a TV abre do cache e continua tocando** → sem erros de JavaScript.
 
 **Painel (verificação visual)**: todas as páginas e diálogos principais renderizados no Chrome em desktop (1440 px) e celular (390 px), com respostas da API **simuladas**. Confere layout, navegação, diálogos e erros de console. Não testa a integração com o Supabase real.
 

@@ -13,6 +13,13 @@ Criado em 01/12/2026. É o único ambiente; ainda não há produção separada.
 | Código | github.com/caiodal22-sudo/gymscreen | Branch `main` |
 | Dados | academia de demonstração "Musclefit Indaiatuba" com logo, 9 conteúdos, playlists Principal e Madrugada e uma regra 00:00–05:00 | Conteúdos de exemplo; a promoção é fictícia |
 
+### Fontes automáticas (0.3.0)
+
+- Edge functions `sync-feeds` e `instagram-auth`, publicadas com `verify_jwt = false` (cada uma confere o usuário ou o segredo por conta própria).
+- Secrets: `FEEDS_CRON_SECRET` (aleatório), `APP_URL`; para o Instagram, `META_APP_ID` e `META_APP_SECRET` (passo a passo em docs/INSTAGRAM.md).
+- Agendamento: `supabase/cron/sync-feeds.sql` (pg_cron + pg_net, a cada 10 min; stories atualizam a cada 10 min, o resto a cada 50 min).
+- O feed público do YouTube às vezes falha a partir de servidores de nuvem. A fonte fica com o erro registrado e tenta de novo na rodada seguinte, sem apagar o que já está na TV.
+
 Pendências deste ambiente: Site URL e Redirect URLs do Auth apontando para o domínio do Netlify; SMTP próprio; tornar o repositório privado; apagar a edge function temporária `gymscreen-demo-seed` (já desativada, responde 410).
 
 Plano Free do Supabase pausa o projeto após 7 dias sem uso e não tem backup diário. Antes de ter clientes pagantes: plano Pro e um projeto separado para produção.

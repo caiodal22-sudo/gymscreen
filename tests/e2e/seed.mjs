@@ -100,5 +100,33 @@ const resumeContent = (await as(owner, "select public.create_block_content($1, $
   JSON.stringify({ type: "video", title: "Vídeo em trechos", media_id: longVideo, data: { muted: true, qr_url: "https://exemplo.com.br/parceiro", qr_label: "Cupom do parceiro" } }),
 ]))[0].id;
 
+// Molduras do Instagram: post da academia (foto vertical) e atleta (reel).
+for (const f of ["post.jpg", "reel.mp4"]) copyFileSync(join(mediaDir, "_src", f), join(mediaDir, gymId, f));
+const postMedia = (await as(owner,
+  `insert into public.media_assets (gym_id, kind, storage_path, mime_type, size_bytes, width, height, original_name)
+   values ($1, 'image', $2, 'image/jpeg', $3, 1080, 1350, 'post.jpg') returning id`,
+  [gymId, `${gymId}/post.jpg`, statSync(join(mediaDir, gymId, "post.jpg")).size]))[0].id;
+const reelMedia = (await as(owner,
+  `insert into public.media_assets (gym_id, kind, storage_path, mime_type, size_bytes, width, height, duration_seconds, original_name)
+   values ($1, 'video', $2, 'video/mp4', $3, 720, 1280, 8, 'reel.mp4') returning id`,
+  [gymId, `${gymId}/reel.mp4`, statSync(join(mediaDir, gymId, "reel.mp4")).size]))[0].id;
+const framedBlock = (await as(owner,
+  "insert into public.playlist_items (gym_id, playlist_id, position, title, source, duration_seconds) values ($1, $2, 102, 'Instagram', 'instagram', 4) returning id",
+  [gymId, playlistId]))[0].id;
+for (const content of [
+  { type: "image", title: "Post: treino de costas", media_id: postMedia, data: {
+    frame: "instagram", account: "@musclefitindaiatuba", credit: "@musclefitindaiatuba",
+    caption: "Treino de costas com a equipe toda hoje cedo. Quem vem amanhã?\n\n#musclefit #indaiatuba",
+    permalink: "https://www.instagram.com/p/teste1/", posted_at: new Date(Date.now() - 3 * 3600e3).toISOString(), mentions: [] } },
+  { type: "video", title: "Atleta @elizaburatoo", media_id: reelMedia, data: {
+    frame: "athlete", account: "@musclefitindaiatuba", credit: "@elizaburatoo", muted: true,
+    caption: "Preparação para o campeonato com @elizaburatoo e @ocarlamarombaofc 💪 #foco",
+    permalink: "https://www.instagram.com/reel/teste2/", posted_at: new Date(Date.now() - 26 * 3600e3).toISOString(),
+    mentions: ["@elizaburatoo", "@ocarlamarombaofc"] } },
+]) {
+  await as(owner, "select public.create_block_content($1, $2)", [framedBlock, JSON.stringify(content)]);
+}
+await as(owner, "update public.playlist_items set rotation = 'sequential' where id = $1", [framedBlock]);
+
 await db.end();
 console.log(JSON.stringify({ gymId, playlistId, owner, contentIds: ids, rotationIds, resumeContent }));

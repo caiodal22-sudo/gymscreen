@@ -30,9 +30,11 @@ jobs:
       - run: npm ci
       - name: Typecheck
         run: npm run typecheck
+      - name: Typecheck das edge functions
+        run: npm run typecheck:functions
       - name: Testes unitários
         run: npm run test:unit
-      - name: Testes de banco (migrations + RLS + API do player)
+      - name: Testes de banco (migrations, RLS, API do player, fontes automáticas)
         run: npm run test:db
       - name: Build de produção
         run: npm run build
