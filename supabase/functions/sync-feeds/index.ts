@@ -13,6 +13,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { extractChannelId, parseYoutubeFeed, parseYoutubeSource, youtubeFeedUrl } from "../_shared/feed-logic.ts";
 import { corsHeaders, json } from "../_shared/http.ts";
+import { sameSecret } from "../_shared/oauth-state.ts";
 import { supabaseFiles, supabaseStore } from "../_shared/supabase-store.ts";
 import { isDue, syncFeed, type Deps, type FeedRow } from "../_shared/sync-engine.ts";
 
@@ -25,6 +26,15 @@ const GRAPH_VERSION = Deno.env.get("META_GRAPH_VERSION") ?? "v26.0";
 const BUDGET_MS = 110_000;
 
 const admin = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false } });
+
+/** Chave do agendamento: secret da função ou, se não houver, a do Vault do banco. */
+let cachedCronSecret = CRON_SECRET;
+async function cronSecret(): Promise<string> {
+  if (cachedCronSecret) return cachedCronSecret;
+  const { data } = await admin.rpc("feed_worker_cron_secret");
+  cachedCronSecret = typeof data === "string" ? data : "";
+  return cachedCronSecret;
+}
 
 function deps(): Deps {
   return { store: supabaseStore(admin), files: supabaseFiles(admin), fetch, graphVersion: GRAPH_VERSION };
@@ -60,7 +70,7 @@ Deno.serve(async (req) => {
   const body = (await req.json().catch(() => ({}))) as { mode?: string; feed_id?: string; action?: string; input?: string };
 
   if (body.mode === "cron") {
-    if (!CRON_SECRET || req.headers.get("x-cron-secret") !== CRON_SECRET) return json({ error: "forbidden" }, 403);
+    if (!sameSecret(req.headers.get("x-cron-secret") ?? "", await cronSecret())) return json({ error: "forbidden" }, 403);
     const { data, error } = await admin.from("block_feeds").select("*").eq("is_enabled", true);
     if (error) return json({ error: error.message }, 500);
     const due = (data as FeedRow[]).filter((f) => isDue(f));

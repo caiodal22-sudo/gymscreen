@@ -7,6 +7,7 @@
 - Molduras para conteúdo de redes sociais: post do Instagram (@conta, legenda, há quanto tempo, QR do post) e destaque de atleta
 - Configurações → Contas conectadas: conectar e desconectar o Instagram (Login do Facebook para Empresas)
 - Edge functions `sync-feeds` e `instagram-auth`, agendamento a cada 10 min, migration 0008, ADR-007, docs/INSTAGRAM.md
+- Chave do agendamento gerada no banco e guardada no Vault, sem passar por ninguém (migration 0009)
 
 ### Corrigido
 - Editar um conteúdo no formulário não apaga mais dados que o formulário não mostra (moldura, legenda e link de posts do Instagram)

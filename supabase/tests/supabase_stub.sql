@@ -102,3 +102,13 @@ language sql as $$
   insert into realtime.messages (topic, event, payload, private)
   values (topic, event, payload, private);
 $$;
+
+-- Vault (só a visão usada pelas migrations; sem criptografia aqui).
+create schema if not exists vault;
+create table vault.secrets (
+  id uuid primary key default gen_random_uuid(),
+  name text unique,
+  secret text not null
+);
+create view vault.decrypted_secrets as
+  select id, name, secret as decrypted_secret from vault.secrets;

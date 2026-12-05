@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { signState, verifyState } from "./oauth-state";
+import { sameSecret, signState, verifyState } from "./oauth-state";
 
 const secret = "segredo-do-app-meta";
 const payload = { gym_id: "g1", user_id: "u1", exp: Date.now() + 60_000 };
@@ -19,5 +19,13 @@ describe("state do OAuth", () => {
     expect(await verifyState(state, "outro-segredo")).toBeNull();
     expect(await verifyState(await signState({ ...payload, exp: Date.now() - 1 }, secret), secret)).toBeNull();
     expect(await verifyState("lixo", secret)).toBeNull();
+  });
+
+  it("chave do agendamento só confere quando é igual e não vazia", () => {
+    expect(sameSecret("abc123", "abc123")).toBe(true);
+    expect(sameSecret("abc123", "abc124")).toBe(false);
+    expect(sameSecret("abc123", "abc1234")).toBe(false);
+    expect(sameSecret("", "")).toBe(false);
+    expect(sameSecret("abc", "")).toBe(false);
   });
 });

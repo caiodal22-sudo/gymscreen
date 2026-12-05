@@ -78,6 +78,8 @@ A validação estrutural está em `private.content_data_is_valid` (check constra
 | `gym_integrations` | Conta do Instagram conectada (sem token); a equipe lê |
 | `private.integration_tokens` | Token da Página do Facebook; fora da API, lido só pelas funções `feed_worker_*` (service_role) |
 
+A chave do agendamento fica no Vault (`feeds_cron_secret`) e só o service_role a lê, por `public.feed_worker_cron_secret()` (migration 0009).
+
 `contents.feed_id` + `external_id` (únicos juntos) marcam o conteúdo criado por uma fonte; ele some junto com a fonte. `media_assets.origin = 'feed'` marca as cópias de mídia do Instagram, apagadas quando nenhum conteúdo as usa. O painel não consegue forjar nem apagar essas marcas (gatilho `protect_feed_columns`).
 
 Extras de `data` para molduras: `frame` (`instagram` ou `athlete`), `caption` (até 2200), `permalink` (https), `mentions` (até 20), `posted_at`, `account`, `story`.

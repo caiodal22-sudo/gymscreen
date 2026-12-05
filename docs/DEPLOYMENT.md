@@ -8,16 +8,18 @@ Criado em 01/12/2026. É o único ambiente; ainda não há produção separada.
 
 | Parte | Onde | Estado |
 | --- | --- | --- |
-| Supabase | projeto `gymscreen` (ref `atzevxwrnoynsibkuqyg`), São Paulo, plano Free | 6 migrations aplicadas; bucket `media` com limite de 50 MB por arquivo |
+| Supabase | projeto `gymscreen` (ref `atzevxwrnoynsibkuqyg`), São Paulo, plano Free | Migrations até a 0009 aplicadas (05/12); bucket `media` com limite de 50 MB por arquivo; pg_cron e pg_net ligados |
 | App | Netlify, site `gymscreen-m444` → https://gymscreen-m444.netlify.app | Deploy contínuo a partir da branch `main` do GitHub; variáveis `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` configuradas |
 | Código | github.com/caiodal22-sudo/gymscreen | Branch `main` |
 | Dados | academia de demonstração "Musclefit Indaiatuba" com logo, 9 conteúdos, playlists Principal e Madrugada e uma regra 00:00–05:00 | Conteúdos de exemplo; a promoção é fictícia |
 
 ### Fontes automáticas (0.3.0)
 
-- Edge functions `sync-feeds` e `instagram-auth`, publicadas com `verify_jwt = false` (cada uma confere o usuário ou o segredo por conta própria).
-- Secrets: `FEEDS_CRON_SECRET` (aleatório), `APP_URL`; para o Instagram, `META_APP_ID` e `META_APP_SECRET` (passo a passo em docs/INSTAGRAM.md).
-- Agendamento: `supabase/cron/sync-feeds.sql` (pg_cron + pg_net, a cada 10 min; stories atualizam a cada 10 min, o resto a cada 50 min).
+- Edge functions `sync-feeds` e `instagram-auth`, publicadas com `verify_jwt = false` (cada uma confere o usuário ou o segredo por conta própria). Publicadas em 05/12.
+- Chave do agendamento: gerada no próprio banco e guardada no Vault (`feeds_cron_secret`); a `sync-feeds` lê pela função `feed_worker_cron_secret()` (migration 0009). Ninguém copia nem digita. A secret `FEEDS_CRON_SECRET`, se existir, tem preferência.
+- Para o Instagram: secrets `META_APP_ID`, `META_APP_SECRET` e `APP_URL` (passo a passo em docs/INSTAGRAM.md). Ainda não configuradas neste ambiente.
+- Agendamento: job `gymscreen-sync-feeds` do pg_cron, criado com `supabase/cron/sync-feeds.sql` (a cada 10 min; stories atualizam a cada 10 min, o resto a cada 50 min).
+- Primeira rodada real (05/12): YouTube trouxe 10 vídeos do NicandroVisionMotivation, 10 do Dr. Fernando Vitor e 6 do Aesthetics Soldiers; as fontes do Instagram ficaram com "Instagram não conectado", como esperado.
 - O feed público do YouTube às vezes falha a partir de servidores de nuvem. A fonte fica com o erro registrado e tenta de novo na rodada seguinte, sem apagar o que já está na TV.
 
 Pendências deste ambiente: Site URL e Redirect URLs do Auth apontando para o domínio do Netlify; SMTP próprio; tornar o repositório privado; apagar a edge function temporária `gymscreen-demo-seed` (já desativada, responde 410).

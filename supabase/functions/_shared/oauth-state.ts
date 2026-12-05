@@ -31,15 +31,18 @@ export async function signState(payload: StatePayload, secret: string): Promise<
   return `${body}.${b64url(await hmac(secret, body))}`;
 }
 
+/** Compara dois segredos em tempo constante. Vazio nunca confere. */
+export function sameSecret(a: string, b: string): boolean {
+  if (!a || !b || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
 export async function verifyState(state: string, secret: string, now = Date.now()): Promise<StatePayload | null> {
   const [body, sig] = state.split(".");
   if (!body || !sig) return null;
-  const expected = b64url(await hmac(secret, body));
-  // Comparação em tempo constante.
-  if (expected.length !== sig.length) return null;
-  let diff = 0;
-  for (let i = 0; i < sig.length; i++) diff |= expected.charCodeAt(i) ^ sig.charCodeAt(i);
-  if (diff !== 0) return null;
+  if (!sameSecret(b64url(await hmac(secret, body)), sig)) return null;
   try {
     const payload = JSON.parse(new TextDecoder().decode(fromB64url(body))) as StatePayload;
     if (typeof payload.exp !== "number" || payload.exp < now) return null;

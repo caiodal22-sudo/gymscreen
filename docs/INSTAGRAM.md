@@ -27,7 +27,7 @@ São três etapas: preparar a conta da academia (no celular), criar o app da Met
 | --- | --- |
 | `META_APP_ID` | ID do app |
 | `META_APP_SECRET` | Chave secreta do app (não envie por chat nem e-mail) |
-| `APP_URL` | `https://gymscreen-m444.netlify.app` (já configurado) |
+| `APP_URL` | `https://gymscreen-m444.netlify.app` (endereço do painel, para voltar depois do login) |
 | `META_LOGIN_CONFIG_ID` | Só se criou a configuração do Login para Empresas |
 | `META_GRAPH_VERSION` | Opcional; padrão `v26.0` |
 

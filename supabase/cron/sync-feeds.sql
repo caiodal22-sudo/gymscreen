@@ -1,13 +1,20 @@
 -- Agenda a sincronização das fontes automáticas (a cada 10 minutos).
 -- Não é migration: depende do endereço do projeto. Rode uma vez por ambiente,
--- trocando <PROJETO> e <SEGREDO> (o mesmo valor de FEEDS_CRON_SECRET nas
--- secrets das edge functions).
+-- trocando <PROJETO> pelo id do projeto Supabase.
+--
+-- A chave do agendamento é gerada aqui mesmo e fica só no Vault. A função
+-- sync-feeds lê a mesma chave por public.feed_worker_cron_secret() (migration
+-- 0009); ninguém precisa copiar ou digitar o valor.
 
 create extension if not exists pg_cron;
 create extension if not exists pg_net;
 
--- Segredo guardado no Vault (não fica no texto do job).
-select vault.create_secret('<SEGREDO>', 'feeds_cron_secret', 'Chave do agendamento da função sync-feeds');
+select vault.create_secret(
+  encode(extensions.gen_random_bytes(32), 'hex'),
+  'feeds_cron_secret',
+  'Chave do agendamento da função sync-feeds'
+)
+where not exists (select 1 from vault.secrets where name = 'feeds_cron_secret');
 
 select cron.schedule(
   'gymscreen-sync-feeds',

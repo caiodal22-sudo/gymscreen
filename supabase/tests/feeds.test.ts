@@ -194,3 +194,13 @@ describe("conexão do Instagram", () => {
     expect(await db.sql("select 1 from public.gym_integrations where gym_id = $1", [gym])).toHaveLength(0);
   });
 });
+
+describe("chave do agendamento", () => {
+  it("só o servidor lê a chave guardada no Vault", async () => {
+    expect(await rpc("service_role", "feed_worker_cron_secret", {})).toBeNull();
+    await db.sql("insert into vault.secrets (name, secret) values ('feeds_cron_secret', 'chave-gerada-no-banco')");
+    expect(await rpc("service_role", "feed_worker_cron_secret", {})).toBe("chave-gerada-no-banco");
+    await expect(rpc(owner, "feed_worker_cron_secret", {})).rejects.toThrow(/permission denied/);
+    await expect(rpc("anon", "feed_worker_cron_secret", {})).rejects.toThrow(/permission denied/);
+  });
+});
